@@ -1,14 +1,15 @@
 /**
  * Self-backtest: do the predicted Mind & Energy scores track the owner's own
  * blind ratings? The pass rule below was fixed before any entry existed; do
- * not tune it against collected data.
+ * not tune it against collected data. Each weights version is judged once, on
+ * its first 60 blind entries, so waiting for a lucky day cannot earn a pass.
  */
 
 const { EPSILON, spearman, shareOfShufflesBeaten } = require('./rank-stats');
 const { SCORE_KEYS } = require('./journal');
 
 const RULE = Object.freeze({
-  minBlindEntries: 60,
+  blindEntriesJudged: 60,
   minCorrelation: 0.2,
   minShareOfShufflesBeaten: 0.95,
   shuffles: 10000,
@@ -48,16 +49,19 @@ function reportVersion(weightsVersion, blindEntries, currentVersion) {
     current: weightsVersion === currentVersion,
     blindEntries: blindEntries.length,
   };
-  // Below the minimum, say nothing about how the scores are doing.
-  if (blindEntries.length < RULE.minBlindEntries) return { ...head, status: 'collecting' };
+  // Until then, say nothing about how the scores are doing.
+  if (blindEntries.length < RULE.blindEntriesJudged) return { ...head, status: 'collecting' };
+  const judged = blindEntries.slice(0, RULE.blindEntriesJudged);
   return {
     ...head,
     status: 'complete',
-    scores: perScore(key => judgeScore(blindEntries, key)),
+    judgedFrom: judged[0].date,
+    judgedTo: judged[judged.length - 1].date,
+    scores: perScore(key => judgeScore(judged, key)),
     // Reported for context only; they never change `pass`.
     contextCuts: {
-      sleptAtLeast6Hours: contextCut(blindEntries.filter(e => e.hoursSlept >= MIN_HOURS_SLEPT)),
-      noNotableEvent: contextCut(blindEntries.filter(e => !e.notableEvent)),
+      sleptAtLeast6Hours: contextCut(judged.filter(e => e.hoursSlept >= MIN_HOURS_SLEPT)),
+      noNotableEvent: contextCut(judged.filter(e => !e.notableEvent)),
     },
   };
 }
@@ -78,4 +82,4 @@ function selfBacktest(entries, currentVersion) {
   };
 }
 
-module.exports = { selfBacktest, RULE };
+module.exports = { selfBacktest, judgeScore, RULE };

@@ -1,4 +1,4 @@
-const { selfBacktest, RULE } = require('../services/self-backtest');
+const { selfBacktest, judgeScore, RULE } = require('../services/self-backtest');
 const { spearman, seededRandom } = require('../services/rank-stats');
 const { SCORE_KEYS } = require('../services/journal');
 
@@ -10,6 +10,7 @@ function entries(n, series, extra = () => ({})) {
   return Array.from({ length: n }, (_, i) => {
     const [predicted, rating] = series(i);
     return {
+      date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().substring(0, 10),
       scores: all(() => predicted), ratings: all(() => rating),
       hoursSlept: 7, notableEvent: false, notBlind: false, weightsVersion: V, ...extra(i),
     };
@@ -23,7 +24,7 @@ function noise(seed) {
 const only = report => { expect(report.versions).toHaveLength(1); return report.versions[0]; };
 
 test('the pass rule is the one fixed before any data existed', () => {
-  expect(RULE).toEqual({ minBlindEntries: 60, minCorrelation: 0.2, minShareOfShufflesBeaten: 0.95, shuffles: 10000 });
+  expect(RULE).toEqual({ blindEntriesJudged: 60, minCorrelation: 0.2, minShareOfShufflesBeaten: 0.95, shuffles: 10000 });
 });
 
 describe('collecting', () => {
@@ -87,13 +88,13 @@ describe('verdict at 60 blind entries', () => {
   });
 
   test('a correlation just above 0.2 passes when it beats 95% of shuffles', () => {
-    const { focus } = only(selfBacktest(noiseWithCorrelation(150, 0.2, 0.205), V)).scores;
+    const focus = judgeScore(noiseWithCorrelation(150, 0.2, 0.205), 'focus');
     expect(focus.shareOfShufflesBeaten).toBeGreaterThanOrEqual(0.95);
     expect(focus.pass).toBe(true);
   });
 
   test('beating 95% of shuffles is not enough without a correlation of 0.2', () => {
-    const { focus } = only(selfBacktest(noiseWithCorrelation(400, 0.12, 0.19), V)).scores;
+    const focus = judgeScore(noiseWithCorrelation(400, 0.12, 0.19), 'focus');
     expect(focus.shareOfShufflesBeaten).toBeGreaterThanOrEqual(0.95);
     expect(focus.pass).toBe(false);
   });
@@ -104,6 +105,26 @@ describe('verdict at 60 blind entries', () => {
   });
 });
 
+test('only the first 60 blind entries are judged: later ones change nothing but the count', () => {
+  const reversed = i => [i, 100 - i];
+  const first = entries(60, signal, i => ({ hoursSlept: i % 2 ? 5 : 7, notableEvent: i % 3 === 0 }));
+  const more = [...first, ...entries(200, reversed)];
+  const before = only(selfBacktest(first, V));
+  expect(before).toMatchObject({ judgedFrom: '2027-01-01', judgedTo: '2027-03-01', scores: { focus: { pass: true } } });
+  expect(only(selfBacktest(more, V))).toEqual({ ...before, blindEntries: 260 });
+
+  // A failed verdict cannot be rescued by later entries either.
+  const failed = only(selfBacktest(entries(60, reversed), V));
+  expect(failed.scores.focus.pass).toBe(false);
+  expect(only(selfBacktest([...entries(60, reversed), ...entries(200, signal)], V)).scores).toEqual(failed.scores);
+});
+
+test('not-blind entries do not use up places among the first 60', () => {
+  const blind = entries(60, signal);
+  const mixed = blind.flatMap(e => [{ ...e, notBlind: true }, e]);
+  expect(selfBacktest(mixed, V)).toEqual(selfBacktest(blind, V));
+});
+
 test('not-blind entries never reach the numbers', () => {
   const blind = entries(60, signal);
   const spoiled = entries(60, i => [i, 5 - Math.floor(i / 12)], () => ({ notBlind: true }));
@@ -112,15 +133,15 @@ test('not-blind entries never reach the numbers', () => {
 
 test('context cuts report n and correlation without changing the verdict', () => {
   // Signal on ordinary days; reversed on the 10 short nights and 10 notable days.
-  const data = entries(80, i => (i < 60 ? signal(i) : [i, 80 - i]), i => ({
-    hoursSlept: i >= 60 && i < 70 ? 5.9 : 6,
-    notableEvent: i >= 70,
+  const data = entries(60, i => (i < 40 ? signal(i) : [i, 60 - i]), i => ({
+    hoursSlept: i >= 40 && i < 50 ? 5.9 : 6,
+    notableEvent: i >= 50,
   }));
   const report = only(selfBacktest(data, V));
   const { sleptAtLeast6Hours, noNotableEvent } = report.contextCuts;
   const r = subset => spearman(subset.map(e => e.scores.focus), subset.map(e => e.ratings.focus));
-  expect(sleptAtLeast6Hours.n).toBe(70);
-  expect(noNotableEvent.n).toBe(70);
+  expect(sleptAtLeast6Hours.n).toBe(50);
+  expect(noNotableEvent.n).toBe(50);
   expect(sleptAtLeast6Hours.correlations.focus).toBe(r(data.filter(e => e.hoursSlept >= 6)));
   expect(noNotableEvent.correlations.focus).toBe(r(data.filter(e => !e.notableEvent)));
   expect(report.scores.focus.correlation).toBe(r(data));
