@@ -29,13 +29,9 @@ function resolveTimezoneOrRespond(rawTimezone, res) {
     throw e;
   }
 }
-// Fetch kerykeion results for a list of dates (deduplicated, parallel).
-async function fetchResultsForDates(birthParams, dates) {
-  const uniqueDates = Array.from(new Set(dates));
-  const entries = await Promise.all(
-    uniqueDates.map(async d => [d, await astrologyService.getNatalTransitsAndReport(birthParams, d)]),
-  );
-  return new Map(entries);
+// Fetch kerykeion results for a list of dates (deduplicated, one Python process).
+function fetchResultsForDates(birthParams, dates) {
+  return astrologyService.getReportsForDates(birthParams, Array.from(new Set(dates)));
 }
 
 // Compute next/prev date strings (YYYY-MM-DD).

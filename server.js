@@ -32,6 +32,9 @@ if (personalRoutes) {
 app.use(cors());
 app.use(express.json());
 
+// Before the rate limiter, so being turned away does not use up the daily budget.
+app.use('/api/', require('./services/engine-queue').refuseWhenBusy);
+
 // Rate limiting: 100 requests per user per day
 const limiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,

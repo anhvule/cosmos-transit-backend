@@ -40,8 +40,10 @@ supported engine), `PYTHON_BIN` (defaults to `python3`), `PORT`.
 `routes/reading.js` is a compatibility re-export. Every reading endpoint
 calls `services/astrology_kerykeion_bridge.js`, which spawns
 `services/astrology_kerykeion.py` as a child process per request (JSON over
-stdin/stdout; `--json` for a single date, `--json-batch` for many dates in
-one Python invocation). The Python side computes a **sidereal (Lahiri)**
+stdin/stdout; `--json` for a single date, `--json-days` and `--json-batch` for
+many dates in one Python invocation). Starting Python is the main cost, so never
+start one process per date. `services/engine-queue.js` limits how many run at
+once (`ENGINE_CONCURRENCY`). The Python side computes a **sidereal (Lahiri)**
 natal chart (whole-sign houses, Ascendant) and a **tropical** transit chart,
 and emits a flat list of transit "events" (aspects, house ingresses, MC/ASC
 aspects, ruler/dispositor placements), each tagged with a `phase` qualifier
