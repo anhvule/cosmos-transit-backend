@@ -7,6 +7,17 @@ const rateLimit = require('express-rate-limit');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Number of reverse-proxy hops in front of the app (Render: 1). req.ip, and so
+// the per-IP rate limit, comes from X-Forwarded-For only for that many hops.
+// Unset or invalid = 0 = trust no proxy, so a direct client cannot spoof its IP.
+function trustProxyHops(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!/^\d+$/.test(s)) return 0;
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : 0;
+}
+app.set('trust proxy', trustProxyHops(process.env.TRUST_PROXY_HOPS));
+
 app.use(cors());
 app.use(express.json());
 
@@ -36,6 +47,11 @@ app.get('/privacy', (req, res) => {
 // Routes
 app.use('/api', require('./routes/index'));
 
-app.listen(PORT, () => {
-  console.log(`CosmicTransit API running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`CosmicTransit API running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
+module.exports.trustProxyHops = trustProxyHops;

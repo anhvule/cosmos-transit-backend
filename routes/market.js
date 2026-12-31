@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { isValidDate, toDateString } = require('../services/dates');
 
 /**
  * POST /api/market-signal
@@ -30,9 +31,9 @@ const router = express.Router();
 router.post('/market-signal', async (req, res) => {
   try {
     const raw = (req.body && req.body.transitDate) || new Date().toISOString().substring(0, 10);
-    const date = new Date(raw).toISOString().substring(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({ error: 'transitDate must be YYYY-MM-DD' });
+    const date = toDateString(raw);
+    if (!date) {
+      return res.status(400).json({ error: 'transitDate must be a valid date in YYYY-MM-DD format' });
     }
     const { computeMarketSignal } = require('../services/market-signal');
     const { investors, days } = await computeMarketSignal([date]);
@@ -65,8 +66,8 @@ router.post('/market-signal', async (req, res) => {
 router.post('/market-signal-weekly', async (req, res) => {
   try {
     const weekStart = req.body && req.body.weekStart;
-    if (!weekStart || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
-      return res.status(400).json({ error: 'weekStart must be in YYYY-MM-DD format' });
+    if (!isValidDate(weekStart)) {
+      return res.status(400).json({ error: 'weekStart must be a valid date in YYYY-MM-DD format' });
     }
     const { computeMarketSignal, weekDates } = require('../services/market-signal');
     const dates = weekDates(weekStart);
