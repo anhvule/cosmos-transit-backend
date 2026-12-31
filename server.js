@@ -31,8 +31,17 @@ const limiter = rateLimit({
 app.use('/api/', limiter);
 
 // Health check
+// proxyHops counts the X-Forwarded-For entries (never their values). Requested
+// without that header, it is the number of proxies in front of the app, which is
+// what TRUST_PROXY_HOPS, echoed as trustedHops, should be.
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  const forwarded = req.get('X-Forwarded-For');
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    proxyHops: forwarded ? forwarded.split(',').length : 0,
+    trustedHops: app.get('trust proxy'),
+  });
 });
 
 // App Store support and privacy pages

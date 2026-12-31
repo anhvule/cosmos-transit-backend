@@ -81,3 +81,20 @@ describe('trust proxy setting', () => {
     expect(typeof app.listen).toBe('function');
   });
 });
+
+test('/health reports hop counts but no addresses', async () => {
+  const http = require('http');
+  const app = require('../server');
+  const server = http.createServer(app);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/health`;
+  try {
+    const direct = await (await fetch(url)).json();
+    expect(direct).toMatchObject({ status: 'ok', proxyHops: 0, trustedHops: 0 });
+    const text = await (await fetch(url, { headers: { 'X-Forwarded-For': '203.0.113.7, 198.51.100.2' } })).text();
+    expect(JSON.parse(text).proxyHops).toBe(2);
+    expect(text).not.toMatch(/203\.0|198\.51/);
+  } finally {
+    await new Promise(r => server.close(r));
+  }
+});
