@@ -60,6 +60,18 @@ describe('several charts at once (real engine)', () => {
     expect(together.flat().some(d => d.gainSigns.length && d.lossSigns.length)).toBe(true);
   }, 60000);
 
+  test("each investor gets their own chart's signs", async () => {
+    const { days } = await computeMarketSignal(WEEK);
+    const alone = await Promise.all(
+      INVESTOR_PROFILES.map(p => bridge.getInvestmentSignsForCharts([p], WEEK)),
+    );
+    days.forEach((day, d) => {
+      expect(day.perInvestor.map(p => [p.profileKey, p.gainSigns, p.lossSigns])).toEqual(
+        INVESTOR_PROFILES.map((p, i) => [p.key, alone[i][0][d].gainSigns, alone[i][0][d].lossSigns]),
+      );
+    });
+  }, 60000);
+
   test('a failing date is empty and leaves the other dates alone', async () => {
     const dates = ['2026-02-28', '2026-02-30', '2026-03-01'];
     const inputs = INVESTOR_PROFILES.map(p => inputFor(p, dates));
