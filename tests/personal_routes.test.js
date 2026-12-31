@@ -166,11 +166,13 @@ describe('POST /journal', () => {
   });
 
   test('a late entry is refused once a later day has an entry, without showing scores', async () => {
-    const { post, get, journal } = await setup();
+    const computeMonth = fakeComputeMonth();
+    const { post, get, journal } = await setup({ computeMonth });
     expect((await post({ ...ENTRY, date: '2026-12-30' })).status).toBe(201);
     const refused = await post({ ...ENTRY, date: '2026-12-29' });
     expect(refused.status).toBe(409);
     expect(refused.body).toEqual({ error: expect.stringMatching(/later day/) });
+    expect(computeMonth).toHaveBeenCalledTimes(1); // refused before the engine ran
     expect((await get('/daily-brief?date=2026-12-29')).body).toMatchObject({ scores: null, scoresHidden: true });
     expect((await post(ENTRY)).status).toBe(201); // the next day is still open
     expect(journal.list().map(e => e.date)).toEqual(['2026-12-30', TODAY]);
@@ -180,6 +182,15 @@ describe('POST /journal', () => {
     const { post } = await setup();
     expect((await post({ ...ENTRY, notBlind: true })).status).toBe(201);
     expect((await post({ ...ENTRY, date: '2026-12-30' })).status).toBe(409);
+  });
+
+  test('repeating an older date says it exists, not that it is closed', async () => {
+    const { post } = await setup();
+    await post({ ...ENTRY, date: '2026-12-30' });
+    await post(ENTRY);
+    const again = await post({ ...ENTRY, date: '2026-12-30' });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatch(/already exists/);
   });
 
   test('catching up oldest first works', async () => {

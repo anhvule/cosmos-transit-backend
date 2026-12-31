@@ -82,7 +82,11 @@ Read a pass with care. In simulations with ratings unrelated to the scores:
   17% per score).
 
 Neighbouring days often have similar scores, so yesterday's scores are always a
-hint about today's. The order rule removes the strongest form of this, not all of it.
+hint about today's. The order rule stops a later day's scores from hinting at an
+earlier one, but catching up several days at once still gives a hint.
+
+Each weights version gets its own verdict, so trying many versions is another way
+to pass by luck.
 
 Changing `WEIGHTS` or `BASE` in `services/mind-energy.js` starts a new version
 and a new count. If you change the scoring logic instead, bump `SCORING_VERSION`
