@@ -4,6 +4,8 @@
 #
 # No secrets are required: a runtime grep of process.env shows the app only reads
 # PORT (injected by Render), ASTROLOGY_ENGINE, PYTHON_BIN, and TRUST_PROXY_HOPS.
+# (The owner's local-only routes read more, but are never mounted when RENDER is
+# set; see docs/personal-journal.md.)
 services:
   - type: web
     name: cosmictransit-api

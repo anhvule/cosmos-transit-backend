@@ -150,6 +150,13 @@ db/favourites.db-journal
 db/favourites.db-wal
 db/favourites.db-shm
 
+# The owner's private profile and journal (docs/personal-journal.md) — never commit.
+db/owner-profile.json
+db/journal.db
+db/journal.db-journal
+db/journal.db-wal
+db/journal.db-shm
+
 # cosmos.db SQLite is committed (seed data, rebuilt from db/seeds/ by `npm run seed`).
 # Its runtime WAL/SHM sidecars and old human-readable exports are not.
 db/cosmos.db-wal

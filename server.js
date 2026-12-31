@@ -18,6 +18,17 @@ function trustProxyHops(raw) {
 }
 app.set('trust proxy', trustProxyHops(process.env.TRUST_PROXY_HOPS));
 
+// The owner's private routes (routes/personal.js) have no authentication, so they
+// exist only when switched on locally, never on a deployment (Render sets RENDER).
+function personalRoutesEnabled(env) {
+  return env.PERSONAL_ROUTES === '1' && env.NODE_ENV !== 'production' && env.RENDER === undefined;
+}
+const personalRoutes = personalRoutesEnabled(process.env);
+if (personalRoutes) {
+  // Before cors() and the rate limiter: no CORS headers, no daily limit.
+  app.use('/api/personal', require('./routes/personal').createPersonalRouter());
+}
+
 app.use(cors());
 app.use(express.json());
 
@@ -65,11 +76,17 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: status < 500 ? 'Invalid request body' : 'Internal server error' });
 });
 
+// With the personal routes mounted, listen on the loopback interface only.
+function start(port, onListening) {
+  return personalRoutes ? app.listen(port, '127.0.0.1', onListening) : app.listen(port, onListening);
+}
+
 if (require.main === module) {
-  app.listen(PORT, () => {
+  start(PORT, () => {
     console.log(`CosmicTransit API running on port ${PORT}`);
   });
 }
 
 module.exports = app;
 module.exports.trustProxyHops = trustProxyHops;
+module.exports.start = start;
