@@ -1,0 +1,9 @@
+{
+  "name": "Example Person",
+  "birthDate": "1990-01-01",
+  "birthTime": "12:00",
+  "latitude": 51.4779,
+  "longitude": 0,
+  "timezone": "Europe/London",
+  "homeTimezone": "Europe/London"
+}

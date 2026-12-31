@@ -98,3 +98,12 @@ test('/health reports hop counts but no addresses', async () => {
     await new Promise(r => server.close(r));
   }
 });
+
+test('render.yaml hop count finds the client behind three proxies, even with a spoofed address', async () => {
+  const yaml = require('fs').readFileSync(require('path').join(__dirname, '..', 'render.yaml'), 'utf8');
+  const app = loadApp(/TRUST_PROXY_HOPS\s+value: "(\d+)"/.exec(yaml)[1]);
+  // The third proxy is the socket peer. Each proxy appends the address it saw.
+  // As measured live, the app receives three entries: client, then two proxies.
+  expect(await clientIp(app, '198.51.100.2, 10.0.0.1, 10.0.0.2')).toBe('198.51.100.2');
+  expect(await clientIp(app, '203.0.113.7, 198.51.100.2, 10.0.0.1, 10.0.0.2')).toBe('198.51.100.2');
+});

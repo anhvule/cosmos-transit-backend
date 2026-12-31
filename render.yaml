@@ -4,6 +4,8 @@
 #
 # No secrets are required: a runtime grep of process.env shows the app only reads
 # PORT (injected by Render), ASTROLOGY_ENGINE, PYTHON_BIN, and TRUST_PROXY_HOPS.
+# (The owner's local-only routes read more, but are never mounted when RENDER is
+# set; see docs/personal-journal.md.)
 services:
   - type: web
     name: cosmictransit-api
@@ -16,7 +18,7 @@ services:
       - key: PYTHON_BIN
         value: /opt/venv/bin/python
       # Reverse-proxy hops in front of the app, so the per-IP rate limit sees the
-      # client IP. 1 is the value Render documents; verify it on the live
-      # deployment (compare req.ip with your real IP) before relying on it.
+      # client IP. Measured on the live service: /health reports proxyHops 3 for a
+      # request sent without X-Forwarded-For. If that number changes, change this.
       - key: TRUST_PROXY_HOPS
-        value: "1"
+        value: "3"
