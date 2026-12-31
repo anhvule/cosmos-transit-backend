@@ -68,9 +68,11 @@ test('dateInTimezone puts the day boundary at home midnight', () => {
 });
 
 test('git and docker ignore the profile and the journal database', () => {
-  const files = ['db/owner-profile.json', 'db/journal.db', 'db/journal.db-journal', 'db/journal.db-wal', 'db/journal.db-shm'];
+  const files = ['db/owner-profile.json', 'db/journal.db', 'db/journal.db-journal', 'db/journal.db-wal', 'db/journal.db-shm', 'db/journal.db.bak', 'db/owner-profile.json.bak'];
   const ignored = execFileSync('git', ['check-ignore', '--no-index', ...files], { cwd: ROOT, encoding: 'utf8' });
   expect(ignored.trim().split('\n')).toEqual(files);
-  const dockerignore = fs.readFileSync(path.join(ROOT, '.dockerignore'), 'utf8').split('\n');
-  expect(dockerignore).toEqual(expect.arrayContaining(files));
+  const patterns = fs.readFileSync(path.join(ROOT, '.dockerignore'), 'utf8').split('\n')
+    .filter(line => line.startsWith('db/'))
+    .map(line => new RegExp(`^${line.replace(/\./g, '\\.').replace(/\*/g, '[^/]*')}$`));
+  expect(files.filter(f => !patterns.some(re => re.test(f)))).toEqual([]);
 });
