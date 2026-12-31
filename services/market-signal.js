@@ -26,7 +26,7 @@
  * added to INVESTOR_PROFILES below — keep the bar at verified-time only.
  */
 
-const { getInvestmentSignsForDates } = require('./astrology_kerykeion_bridge');
+const { getInvestmentSignsForCharts } = require('./astrology_kerykeion_bridge');
 
 const INVESTOR_PROFILES = [
   {
@@ -150,18 +150,13 @@ async function computeMarketSignal(dates) {
   }
   const uniqueDates = Array.from(new Set(dates)).sort();
 
-  // Fire all three Python batches in parallel — each profile is independent.
-  const perProfileResults = await Promise.all(
-    INVESTOR_PROFILES.map(async profile => {
-      const days = await getInvestmentSignsForDates(profile, uniqueDates);
-      return { profile, days };
-    }),
-  );
+  // One Python process for the whole panel: starting one is nearly all of the cost.
+  const perProfileDays = await getInvestmentSignsForCharts(INVESTOR_PROFILES, uniqueDates);
 
   // Pivot: dateKey → [{profileKey, ...dayResult}]
   const byDate = new Map(uniqueDates.map(d => [d, []]));
-  for (const { profile, days } of perProfileResults) {
-    for (const day of days) {
+  for (const [i, profile] of INVESTOR_PROFILES.entries()) {
+    for (const day of perProfileDays[i]) {
       const verdict = classifyPerInvestor(day);
       byDate.get(day.date).push({
         profileKey: profile.key,

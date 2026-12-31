@@ -5,6 +5,7 @@ process.env.PYTHON_BIN = path.join(__dirname, '..', '.venv', 'bin', 'python');
 process.env.ASTROLOGY_ENGINE = 'kerykeion';
 
 const { computeMonth, datesOfMonth } = require('../services/mind-energy');
+const { weightsVersion } = require('../services/scoring-version');
 const { createTestApp, postJson } = require('./helpers/test_app');
 
 const BIRTH = {
@@ -74,6 +75,9 @@ describe('POST /api/mind-energy-monthly', () => {
   test('real engine: one entry per day, scores within 0–100 and varying', async () => {
     const { status, body } = await postJson(app, '/api/mind-energy-monthly', { ...BIRTH, month: '2026-11' });
     expect(status).toBe(200);
+    expect(Object.keys(body)).toEqual(['month', 'days', 'weightsVersion']);
+    expect(body.weightsVersion).toMatch(/^v\d+-[0-9a-f]{12}$/);
+    expect(body.weightsVersion).toBe(weightsVersion());
     expect(body.month).toBe('2026-11');
     expect(body.days).toHaveLength(30);
     for (const d of body.days) {

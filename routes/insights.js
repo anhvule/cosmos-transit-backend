@@ -4,6 +4,7 @@ const { calculateEssenceCycle } = require('../services/essence-cycle');
 const { getMonthlyPrediction } = require('../services/monthly-prediction');
 const { getWealthAnalysis } = require('../services/wealth-analysis');
 const { computeMonth } = require('../services/mind-energy');
+const { weightsVersion } = require('../services/scoring-version');
 const { resolveTimezoneOrRespond } = require('./_helpers');
 const { isValidDate, isValidMonth } = require('../services/dates');
 
@@ -155,7 +156,8 @@ router.post('/wealth-analysis', async (req, res) => {
  *   "month": "2026-11",
  *   "days": [{ "date": "2026-11-01", "overthinking": 62, "vitality": 41,
  *              "focus": 55, "irritability": 48, "steadiness": 60,
- *              "drivers": [{ "metric": "vitality", "label": "...", "delta": -9 }] }]
+ *              "drivers": [{ "metric": "vitality", "label": "...", "delta": -9 }] }],
+ *   "weightsVersion": "v1-3fa9c1d20b7e"  // changes when the scoring does
  * }
  */
 router.post('/mind-energy-monthly', async (req, res) => {
@@ -180,7 +182,7 @@ router.post('/mind-energy-monthly', async (req, res) => {
       { birthDate, birthTime, latitude, longitude, timezone: tz.timezone },
       String(month),
     );
-    res.json(result);
+    res.json({ ...result, weightsVersion: weightsVersion() });
   } catch (error) {
     console.error('mind-energy-monthly error:', error.message);
     res.status(500).json({ error: 'Failed to compute mind & energy scores. Please try again later.' });

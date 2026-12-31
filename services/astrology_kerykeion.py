@@ -1916,6 +1916,107 @@ def _run_json_days():
         sys.exit(1)
 
 
+def _batch_report(input_data):
+    """
+    Transit events for several dates of one chart: the output of _run_json_batch.
+    A date that fails has no events; a chart that fails raises.
+    """
+    birth_data = {
+        'birthDate': input_data['birthDate'],
+        'birthTime': input_data['birthTime'],
+        'latitude': input_data['latitude'],
+        'longitude': input_data['longitude'],
+        'timezone': input_data.get('timezone', 'Asia/Ho_Chi_Minh'),
+    }
+    transit_dates = input_data.get('transitDates', [])
+    # Optional baseline date (day before the month) for ingress detection
+    baseline_date = input_data.get('baselineDate')
+
+    # Compute natal chart once — reused for every transit date
+    all_dates = ([baseline_date] if baseline_date else []) + transit_dates
+    sidereal, tropical, _ = get_natal_transits(birth_data, all_dates[0] if all_dates else None)
+
+    # Build sign_to_house from the sidereal natal chart so we can look up
+    # a transit planet's house from its tropical sign independently of the
+    # full event calculation (needed for ingress detection).
+    asc_sign = next((p['sign'] for p in sidereal if p['name'] == 'Ascendant'), None)
+    if asc_sign and asc_sign in SIGN_ORDER:
+        asc_idx = SIGN_ORDER.index(asc_sign)
+        _sign_to_house = {SIGN_ORDER[(asc_idx + i) % 12]: i + 1 for i in range(12)}
+    else:
+        _sign_to_house = {}
+
+    HOUSE_TRACKED_PLANETS = {'Mercury', 'Venus', 'Sun', 'Mars', 'Moon'}
+
+    def planet_houses_for(transit_planets):
+        """Return {planet_name: house_number} for personal transit planets.
+
+        Includes Moon so its transit-house ingress can be detected day-by-day.
+        Uses the end-of-day sidereal position (noon + half the daily speed)
+        so that late-day sign crossings are attributed to the correct date,
+        matching the planner's ingress dates.
+        """
+        houses = {}
+        for p in transit_planets:
+            if p['name'] not in HOUSE_TRACKED_PLANETS:
+                continue
+            sid_noon = p.get('sidereal_abs_pos')
+            if sid_noon is None:
+                # Fallback: derive from the tropical sign if sidereal data missing
+                houses[p['name']] = _sign_to_house.get(p.get('sidereal_sign', p['sign']), 0)
+                continue
+            speed = p.get('speed', 0)
+            sid_eod = (sid_noon + speed * 0.5) % 360
+            sign_eod = SIGN_ORDER[int(sid_eod // 30)]
+            houses[p['name']] = _sign_to_house.get(sign_eod, 0)
+        return houses
+
+    def transit_positions_for(transit_planets):
+        """Return {planet_name: {siderealLon, sign, house, speed}} for every
+        transit body, using the noon sidereal position. Consumers that need
+        dignity / tithi / nakshatra (e.g. the mind-energy scorer) read this
+        instead of re-deriving from tropical events."""
+        positions = {}
+        for p in transit_planets:
+            sid = p.get('sidereal_abs_pos')
+            sign = p.get('sidereal_sign') or p.get('sign')
+            positions[p['name']] = {
+                'siderealLon': sid,
+                'sign': sign,
+                'house': _sign_to_house.get(sign, 0),
+                'speed': p.get('speed', 0),
+            }
+        return positions
+
+    results = {}
+    planet_houses = {}   # date -> {planet: house}
+    transit_positions = {}  # date -> {planet: {siderealLon, sign, house, speed}}
+    baseline_events = []  # events for the baseline date
+
+    for date in all_dates:
+        try:
+            _, _, transit = get_natal_transits(birth_data, date)
+            events = calculate_transit_report(sidereal, tropical, transit)
+            planet_houses[date] = planet_houses_for(transit)
+            transit_positions[date] = transit_positions_for(transit)
+            if date in transit_dates:
+                results[date] = events
+            elif date == baseline_date:
+                baseline_events = events
+        except Exception as day_err:
+            planet_houses[date] = {}
+            if date == baseline_date:
+                baseline_events = []
+
+    return {
+        'results': results,
+        'planetHouses': planet_houses,
+        'transitPositions': transit_positions,
+        'natalPlanets': sidereal,
+        'baselineEvents': baseline_events,
+    }
+
+
 def _run_json_batch():
     """
     Batch mode: compute transit events for multiple dates in a single Python process.
@@ -1943,102 +2044,27 @@ def _run_json_batch():
     import json
 
     try:
-        input_data = json.loads(sys.stdin.read())
+        print(json.dumps(_batch_report(json.loads(sys.stdin.read()))))
+    except Exception as e:
+        print(json.dumps({'error': str(e)}), file=sys.stderr)
+        sys.exit(1)
 
-        birth_data = {
-            'birthDate': input_data['birthDate'],
-            'birthTime': input_data['birthTime'],
-            'latitude': input_data['latitude'],
-            'longitude': input_data['longitude'],
-            'timezone': input_data.get('timezone', 'Asia/Ho_Chi_Minh'),
-        }
-        transit_dates = input_data.get('transitDates', [])
-        # Optional baseline date (day before the month) for ingress detection
-        baseline_date = input_data.get('baselineDate')
 
-        # Compute natal chart once — reused for every transit date
-        all_dates = ([baseline_date] if baseline_date else []) + transit_dates
-        sidereal, tropical, _ = get_natal_transits(birth_data, all_dates[0] if all_dates else None)
+def _run_json_charts():
+    """
+    _run_json_batch for several charts in one process. Any failing chart fails
+    the whole call.
 
-        # Build sign_to_house from the sidereal natal chart so we can look up
-        # a transit planet's house from its tropical sign independently of the
-        # full event calculation (needed for ingress detection).
-        asc_sign = next((p['sign'] for p in sidereal if p['name'] == 'Ascendant'), None)
-        if asc_sign and asc_sign in SIGN_ORDER:
-            asc_idx = SIGN_ORDER.index(asc_sign)
-            _sign_to_house = {SIGN_ORDER[(asc_idx + i) % 12]: i + 1 for i in range(12)}
-        else:
-            _sign_to_house = {}
+    Expected stdin JSON: { "charts": [<_run_json_batch input>, ...] }
 
-        HOUSE_TRACKED_PLANETS = {'Mercury', 'Venus', 'Sun', 'Mars', 'Moon'}
+    Output JSON: { "charts": [<_run_json_batch output>, ...] }, in the same order
+    """
+    import sys
+    import json
 
-        def planet_houses_for(transit_planets):
-            """Return {planet_name: house_number} for personal transit planets.
-
-            Includes Moon so its transit-house ingress can be detected day-by-day.
-            Uses the end-of-day sidereal position (noon + half the daily speed)
-            so that late-day sign crossings are attributed to the correct date,
-            matching the planner's ingress dates.
-            """
-            houses = {}
-            for p in transit_planets:
-                if p['name'] not in HOUSE_TRACKED_PLANETS:
-                    continue
-                sid_noon = p.get('sidereal_abs_pos')
-                if sid_noon is None:
-                    # Fallback: derive from the tropical sign if sidereal data missing
-                    houses[p['name']] = _sign_to_house.get(p.get('sidereal_sign', p['sign']), 0)
-                    continue
-                speed = p.get('speed', 0)
-                sid_eod = (sid_noon + speed * 0.5) % 360
-                sign_eod = SIGN_ORDER[int(sid_eod // 30)]
-                houses[p['name']] = _sign_to_house.get(sign_eod, 0)
-            return houses
-
-        def transit_positions_for(transit_planets):
-            """Return {planet_name: {siderealLon, sign, house, speed}} for every
-            transit body, using the noon sidereal position. Consumers that need
-            dignity / tithi / nakshatra (e.g. the mind-energy scorer) read this
-            instead of re-deriving from tropical events."""
-            positions = {}
-            for p in transit_planets:
-                sid = p.get('sidereal_abs_pos')
-                sign = p.get('sidereal_sign') or p.get('sign')
-                positions[p['name']] = {
-                    'siderealLon': sid,
-                    'sign': sign,
-                    'house': _sign_to_house.get(sign, 0),
-                    'speed': p.get('speed', 0),
-                }
-            return positions
-
-        results = {}
-        planet_houses = {}   # date -> {planet: house}
-        transit_positions = {}  # date -> {planet: {siderealLon, sign, house, speed}}
-        baseline_events = []  # events for the baseline date
-
-        for date in all_dates:
-            try:
-                _, _, transit = get_natal_transits(birth_data, date)
-                events = calculate_transit_report(sidereal, tropical, transit)
-                planet_houses[date] = planet_houses_for(transit)
-                transit_positions[date] = transit_positions_for(transit)
-                if date in transit_dates:
-                    results[date] = events
-                elif date == baseline_date:
-                    baseline_events = events
-            except Exception as day_err:
-                planet_houses[date] = {}
-                if date == baseline_date:
-                    baseline_events = []
-
-        print(json.dumps({
-            'results': results,
-            'planetHouses': planet_houses,
-            'transitPositions': transit_positions,
-            'natalPlanets': sidereal,
-            'baselineEvents': baseline_events,
-        }))
+    try:
+        charts = json.loads(sys.stdin.read())['charts']
+        print(json.dumps({'charts': [_batch_report(chart) for chart in charts]}))
     except Exception as e:
         print(json.dumps({'error': str(e)}), file=sys.stderr)
         sys.exit(1)
@@ -2048,6 +2074,8 @@ if __name__ == '__main__':
     import sys
     if '--json-batch' in sys.argv:
         _run_json_batch()
+    elif '--json-charts' in sys.argv:
+        _run_json_charts()
     elif '--json-days' in sys.argv:
         _run_json_days()
     elif '--json' in sys.argv:

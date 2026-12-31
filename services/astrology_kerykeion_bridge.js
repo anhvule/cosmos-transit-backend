@@ -173,14 +173,25 @@ const callPythonBatch = input =>
   runScript('--json-batch', input, { label: 'batch', timeout: 120000, maxBuffer: 4 * MB });
 
 /**
- * Evaluate the shared gain-vs-loss rule sets for an arbitrary date list.
- * Single Python batch invocation per call — used by the multi-investor
- * market-signal aggregator where each profile is evaluated against the
- * same caller-supplied date range (typically a 7-day week).
+ * callPythonBatch for several charts, in one Python process.
+ * Fails as a whole if any chart fails.
  *
- * Returns per-date results for EVERY requested date (including empty
- * { gainSigns: [], lossSigns: [] } days), unlike the month-scoped
- * functions which skip zero-sign days.
+ * @param {Object[]} inputs - one callPythonBatch input per chart
+ * @returns {Promise<Object[]>} one callPythonBatch result per chart, in order
+ */
+const callPythonCharts = async inputs => (await runScript(
+  '--json-charts', { charts: inputs }, { label: 'batch', timeout: 120000, maxBuffer: 16 * MB },
+)).charts;
+
+/**
+ * Evaluate the shared gain-vs-loss rule sets for several charts over an
+ * arbitrary date list. Single Python invocation per call — used by the
+ * multi-investor market-signal aggregator where each profile is evaluated
+ * against the same caller-supplied date range (typically a 7-day week).
+ *
+ * Returns one array per chart, in order, with results for EVERY requested
+ * date (including empty { gainSigns: [], lossSigns: [] } days), unlike the
+ * month-scoped functions which skip zero-sign days.
  *
  * Filtering rule (matches the existing month functions):
  *   - LOSS_RULES are evaluated against :Exact + unqualified events only
@@ -190,16 +201,17 @@ const callPythonBatch = input =>
  *     gain function applies no filtering — benefic energy is considered
  *     present through the separating phase).
  */
-async function getInvestmentSignsForDates(birthData, dates) {
+async function getInvestmentSignsForCharts(charts, dates) {
   const { LOSS_RULES, GAIN_RULES, evaluateRules } = require('./investment-signs-rules');
 
-  if (!Array.isArray(dates) || dates.length === 0) return [];
+  if (!Array.isArray(dates) || dates.length === 0) return charts.map(() => []);
   const uniqueDates = Array.from(new Set(dates)).sort();
 
-  const input = engineInput(birthData, { transitDates: uniqueDates });
-  const { results, planetHouses } = await callPythonBatch(input);
+  const reports = await callPythonCharts(
+    charts.map(birthData => engineInput(birthData, { transitDates: uniqueDates })),
+  );
 
-  return uniqueDates.map(date => {
+  return reports.map(({ results, planetHouses }) => uniqueDates.map(date => {
     const allEvents = results[date] || [];
     const houses = planetHouses[date] || {};
 
@@ -225,13 +237,14 @@ async function getInvestmentSignsForDates(birthData, dates) {
       lossTopWeight,
       netScore: gainScore - lossScore,
     };
-  });
+  }));
 }
 module.exports = {
   getNatalTransits,
   getNatalTransitsAndReport,
   getReportsForDates,
-  getInvestmentSignsForDates,
+  getInvestmentSignsForCharts,
   callPythonBatch,
+  callPythonCharts,
   failureReason,
 };
