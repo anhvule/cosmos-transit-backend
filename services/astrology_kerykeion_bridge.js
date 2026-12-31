@@ -47,6 +47,9 @@ function runScript(flag, input, { label, timeout, maxBuffer }) {
         }
       },
     );
+    // Python can exit before reading its input; without a listener that error
+    // would crash the server. The callback above reports the failure.
+    child.stdin.on('error', () => {});
     child.stdin.write(JSON.stringify(input));
     child.stdin.end();
   }));

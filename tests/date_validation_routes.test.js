@@ -34,6 +34,7 @@ function fakeEngine(payload) {
   const inputs = [];
   execFile.mockImplementation((bin, args, opts, cb) => ({
     stdin: {
+      on: () => {},
       write: d => inputs.push(JSON.parse(d)),
       end: () => {
         const dates = args.includes('--json-days') ? inputs[inputs.length - 1].transitDates : [];

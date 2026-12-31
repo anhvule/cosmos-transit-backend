@@ -57,6 +57,27 @@ describe('createQueue', () => {
     expect(await run(async () => 'ok')).toBe('ok');
   });
 
+  test('aborting gives up a waiting place, but not a running task', async () => {
+    const { run, waiting } = createQueue(1);
+    const started = [];
+    const tasks = ['a', 'b', 'c'].map(n => manualTask(started, n));
+    const [leaveA, leaveB] = [new AbortController(), new AbortController()];
+    const results = [run(tasks[0], leaveA.signal), run(tasks[1], leaveB.signal), run(tasks[2])];
+    await tick();
+    leaveB.abort();
+    await expect(results[1]).rejects.toThrow('Client disconnected');
+    expect(waiting()).toBe(1);
+    leaveA.abort();
+    tasks[0].resolve('A');
+    expect(await results[0]).toBe('A');
+    await tick();
+    expect(started).toEqual(['a', 'c']);
+    await expect(run(tasks[1], leaveB.signal)).rejects.toThrow('Client disconnected');
+    tasks[2].resolve();
+    await results[2];
+    expect(await run(async () => 'free again')).toBe('free again');
+  });
+
   test('a freed slot cannot be taken twice', async () => {
     const { run } = createQueue(1);
     const started = [];
@@ -116,18 +137,22 @@ describe('the server when busy', () => {
     execFile.mockImplementation((bin, args, opts, cb) => {
       live++; peak = Math.max(peak, live);
       finish.push(() => { live--; cb(new Error('stopped'), '', ''); });
-      return { stdin: { write() {}, end() {} } };
+      return { stdin: { on() {}, write() {}, end() {} } };
     });
   });
   afterAll(() => new Promise(resolve => server.close(resolve)));
 
-  const post = (route, body) => fetch(`http://127.0.0.1:${server.address().port}${route}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const post = (route, body, signal) => fetch(`http://127.0.0.1:${server.address().port}${route}`, {
+    signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
 
   test('one process at a time, then 503 without using the daily budget', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    const reading = () => post('/api/career', { name: 'T', ...BIRTH, transitDate: '2026-05-17' });
+    // Both engine scripts share the queue.
+    let sent = 0;
+    const reading = () => (sent++ % 2
+      ? post('/api/yearly-summary', { name: 'T', ...BIRTH, year: 2026 })
+      : post('/api/career', { name: 'T', ...BIRTH, transitDate: '2026-05-17' }));
     const accepted = [];
     for (let i = 0; i < MAX_WAITING + 1; i++) {
       accepted.push(reading());
@@ -136,14 +161,18 @@ describe('the server when busy', () => {
 
     const refused = await reading();
     expect(refused.status).toBe(503);
-    expect(refused.headers.get('retry-after')).toBe('30');
+    expect(refused.headers.get('retry-after')).toBe('60');
     expect(refused.headers.get('ratelimit-remaining')).toBeNull();
     expect((await refused.json()).error).toMatch(/busy/);
 
     // Routes that never start Python still answer.
     const free = await post('/api/essence-cycle', { full_name: 'Test Person', dob: '1990-01-01', start_year: 2026 });
     expect(free.status).toBe(200);
-    expect((await fetch(`http://127.0.0.1:${server.address().port}/health`)).status).toBe(200);
+    for (const route of ['/health', '/api/favourites?userKey=busy-test']) {
+      expect((await fetch(`http://127.0.0.1:${server.address().port}${route}`)).status).toBe(200);
+    }
+    expect((await post('/api/favourites', {})).status).toBe(400);
+    expect((await fetch(`http://127.0.0.1:${server.address().port}/api/career`)).status).toBe(404); // GET
 
     let done = false;
     const all = Promise.all(accepted).then(r => { done = true; return r; });
@@ -154,6 +183,34 @@ describe('the server when busy', () => {
     const statuses = (await all).map(r => r.status);
     expect(statuses).toEqual(Array(MAX_WAITING + 1).fill(500)); // ran, and got the fake failure
     expect(peak).toBe(1);
+    jest.restoreAllMocks();
+  }, 20000);
+
+  test('clients who leave free their places, and their readings never start', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const body = { name: 'T', ...BIRTH, transitDate: '2026-05-17' };
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    execFile.mockClear();
+    const running = post('/api/career', body);
+    await wait(50);
+    const leaving = new AbortController();
+    const gone = Array.from({ length: MAX_WAITING }, () =>
+      post('/api/career', body, leaving.signal).catch(e => e.name));
+    await wait(200);
+    expect((await post('/api/career', body)).status).toBe(503);
+
+    leaving.abort();
+    expect(await Promise.all(gone)).toEqual(Array(MAX_WAITING).fill('AbortError'));
+    await wait(100);
+    const next = post('/api/career', body); // welcome again
+    await wait(50);
+    expect(execFile).toHaveBeenCalledTimes(1);
+    finish.shift()();
+    expect((await running).status).toBe(500); // the fake failure
+    while (!finish.length) await wait(5);
+    finish.shift()();
+    expect((await next).status).toBe(500);
+    expect(execFile).toHaveBeenCalledTimes(2);
     jest.restoreAllMocks();
   }, 20000);
 });
