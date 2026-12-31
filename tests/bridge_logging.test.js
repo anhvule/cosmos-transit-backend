@@ -118,3 +118,21 @@ describe('failure', () => {
     expectNoSecrets(logged.join('\n'));
   });
 });
+
+describe('varshaphal engine errors', () => {
+  const { getYearlySummary } = require('../services/varshaphal');
+  const personal = `bad input ${JSON.stringify(BIRTH)}`;
+
+  test.each([
+    ['non-zero exit', execError(personal), ''],
+    ['unparseable stdout', null, personal],
+    ['error reported in stdout JSON', null, JSON.stringify({ error: personal })],
+  ])('%s carries nothing personal', async (_label, error, stdout) => {
+    engineReplies(error, stdout, personal);
+    const err = await getYearlySummary(BIRTH, 2026).catch(e => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toMatch(/varshaphal/i);
+    expectNoSecrets(err.message);
+    expectNoSecrets(logged.join('\n'));
+  });
+});

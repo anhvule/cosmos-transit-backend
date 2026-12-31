@@ -8,6 +8,7 @@
 
 const { execFile } = require('child_process');
 const path = require('path');
+const { failureReason } = require('./astrology_kerykeion_bridge');
 
 const PYTHON_SCRIPT = path.join(__dirname, 'varshaphal.py');
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
@@ -200,16 +201,17 @@ function callPython(mode, payload) {
       PYTHON_BIN,
       [PYTHON_SCRIPT, mode],
       { timeout: 30000, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout, stderr) => {
+      (error, stdout) => {
         if (error) {
-          return reject(new Error(`Varshaphal python failed: ${stderr || error.message}`));
+          // stderr and error.message can echo the request (birth data): keep them out.
+          return reject(new Error(`Varshaphal python failed (${failureReason(error)})`));
         }
         try {
           const result = JSON.parse(stdout.trim());
-          if (result.error) return reject(new Error(`Varshaphal error: ${result.error}`));
+          if (result.error) return reject(new Error('Varshaphal reported an error'));
           resolve(result);
         } catch (e) {
-          reject(new Error(`Failed to parse varshaphal stdout: ${stdout.slice(0, 200)}`));
+          reject(new Error('Failed to parse varshaphal response'));
         }
       },
     );

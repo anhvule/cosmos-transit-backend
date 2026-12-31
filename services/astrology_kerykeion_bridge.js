@@ -607,4 +607,5 @@ module.exports = {
   getMatchingDatesForMonth,
   getInvestmentSignsForDates,
   callPythonBatch,
+  failureReason,
 };
