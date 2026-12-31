@@ -4,6 +4,7 @@
 
 const { resolveTimezone, TimezoneError } = require('../services/timezone');
 const { computeFilteredEvents, ascendantFromResult } = require('../services/event-filter');
+const { isValidDate, isValidMonth, toDateString } = require('../services/dates');
 
 // ── Engine selection ────────────────────────────────────────────────────────
 // Set ASTROLOGY_ENGINE=kerykeion in .env to use local Swiss Ephemeris (Python).
@@ -58,12 +59,18 @@ function makeDebugHandler(interpretationLookup) {
           error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
         });
       }
+      if (!isValidDate(birthDate)) {
+        return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+      }
+      const baseDateStr = transitDate
+        ? toDateString(transitDate)
+        : new Date().toISOString().substring(0, 10);
+      if (!baseDateStr) {
+        return res.status(400).json({ error: 'transitDate must be a valid date in YYYY-MM-DD format' });
+      }
       const tz = resolveTimezoneOrRespond(timezone, res);
       if (!tz.ok) return;
 
-      const baseDateStr = transitDate
-        ? new Date(transitDate).toISOString().substring(0, 10)
-        : new Date().toISOString().substring(0, 10);
       const yesterdayStr = shiftDate(baseDateStr, -1);
       const tomorrowStr = shiftDate(baseDateStr, 1);
 
@@ -183,6 +190,9 @@ function makePeriodHandler(periodKind, interpretationLookup) {
           error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
         });
       }
+      if (!isValidDate(birthDate)) {
+        return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+      }
       const tz = resolveTimezoneOrRespond(timezone, res);
       if (!tz.ok) return;
 
@@ -190,15 +200,15 @@ function makePeriodHandler(periodKind, interpretationLookup) {
       let startDate;
       let endDate;
       if (periodKind === 'week') {
-        if (!weekStart || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
-          return res.status(400).json({ error: 'weekStart must be in YYYY-MM-DD format' });
+        if (!isValidDate(weekStart)) {
+          return res.status(400).json({ error: 'weekStart must be a valid date in YYYY-MM-DD format' });
         }
         startDate = weekStart;
         endDate = shiftDate(weekStart, 6);
         dates = dateRange(startDate, endDate);
       } else if (periodKind === 'month') {
-        if (!month || !/^\d{4}-\d{2}$/.test(month)) {
-          return res.status(400).json({ error: 'month must be in YYYY-MM format' });
+        if (!isValidMonth(month)) {
+          return res.status(400).json({ error: 'month must be a valid month in YYYY-MM format' });
         }
         const [y, m] = month.split('-').map(Number);
         const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12; Date(y, m, 0) → last day of month m

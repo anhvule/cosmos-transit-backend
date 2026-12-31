@@ -14,6 +14,13 @@ const path = require('path');
 const PYTHON_SCRIPT = path.join(__dirname, 'astrology_kerykeion.py');
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
 
+// A non-personal description of an execFile failure, for logs and errors.
+function failureReason(error) {
+  if (error.killed) return `killed by ${error.signal || 'signal'}`;
+  if (typeof error.code === 'number') return `exit ${error.code}`;
+  return error.code || 'spawn error';
+}
+
 /**
  * Call the Python kerykeion script with JSON input/output.
  *
@@ -28,17 +35,19 @@ function callPython(input) {
       { timeout: 30000, maxBuffer: 1024 * 1024 },
       (error, stdout, stderr) => {
         if (error) {
-          console.error('Python bridge error:', stderr || error.message);
-          return reject(new Error(`Kerykeion calculation failed: ${stderr || error.message}`));
+          // stderr and error.message can echo the request (birth data): keep them out.
+          const msg = `Kerykeion calculation failed (${failureReason(error)})`;
+          console.error(msg);
+          return reject(new Error(msg));
         }
         try {
           const result = JSON.parse(stdout.trim());
           if (result.error) {
-            return reject(new Error(`Kerykeion error: ${result.error}`));
+            return reject(new Error('Kerykeion reported an error'));
           }
           resolve(result);
         } catch (parseErr) {
-          console.error('Python bridge parse error. stdout:', stdout);
+          console.error('Failed to parse kerykeion response');
           reject(new Error('Failed to parse kerykeion response'));
         }
       },
@@ -70,17 +79,7 @@ async function getNatalTransits(birthData, transitDate) {
     transitDate: transitDate || null,
   };
 
-  console.log('Calling kerykeion with:', input);
   const result = await callPython(input);
-
-  console.log(
-    'Kerykeion sidereal natal:',
-    result.natalPlanets.map(p => `${p.name}:h${p.house}`).join(', '),
-  );
-  console.log(
-    'Kerykeion tropical transit:',
-    result.transitPlanets.map(p => `${p.name}:${p.sign}`).join(', '),
-  );
 
   return {
     natalPlanets: result.natalPlanets,
@@ -131,17 +130,7 @@ async function getNatalTransitsAndReport(birthData, transitDate) {
     transitDate: transitDate || null,
   };
 
-  console.log('Calling kerykeion (full report) with:', input);
   const result = await callPython(input);
-
-  console.log(
-    'Kerykeion sidereal natal:',
-    result.natalPlanets.map(p => `${p.name}:h${p.house}`).join(', '),
-  );
-  console.log(
-    'Kerykeion transit events:',
-    result.transitEvents.map(e => e.description).join(' | '),
-  );
 
   // ── Group events: each primary event absorbs trailing ruler/dispositor events
   // ── Then filter transit_house groups by ingress, and nest rulers on each event
@@ -197,15 +186,17 @@ function callPythonBatch(input) {
       { timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {
         if (error) {
-          console.error('Python batch error:', stderr || error.message);
-          return reject(new Error(`Kerykeion batch failed: ${stderr || error.message}`));
+          // stderr and error.message can echo the request (birth data): keep them out.
+          const msg = `Kerykeion batch failed (${failureReason(error)})`;
+          console.error(msg);
+          return reject(new Error(msg));
         }
         try {
           const result = JSON.parse(stdout.trim());
-          if (result.error) return reject(new Error(`Kerykeion error: ${result.error}`));
+          if (result.error) return reject(new Error('Kerykeion reported an error'));
           resolve(result);
         } catch (parseErr) {
-          console.error('Python batch parse error. stdout:', stdout);
+          console.error('Failed to parse kerykeion batch response');
           reject(new Error('Failed to parse kerykeion batch response'));
         }
       },
@@ -616,4 +607,5 @@ module.exports = {
   getMatchingDatesForMonth,
   getInvestmentSignsForDates,
   callPythonBatch,
+  failureReason,
 };

@@ -3,7 +3,7 @@
 # Python subprocess engine and better-sqlite3 work unchanged.
 #
 # No secrets are required: a runtime grep of process.env shows the app only reads
-# PORT (injected by Render), ASTROLOGY_ENGINE, and PYTHON_BIN.
+# PORT (injected by Render), ASTROLOGY_ENGINE, PYTHON_BIN, and TRUST_PROXY_HOPS.
 services:
   - type: web
     name: cosmictransit-api
@@ -15,3 +15,8 @@ services:
         value: kerykeion
       - key: PYTHON_BIN
         value: /opt/venv/bin/python
+      # Reverse-proxy hops in front of the app, so the per-IP rate limit sees the
+      # client IP. 1 is the value Render documents; verify it on the live
+      # deployment (compare req.ip with your real IP) before relying on it.
+      - key: TRUST_PROXY_HOPS
+        value: "1"

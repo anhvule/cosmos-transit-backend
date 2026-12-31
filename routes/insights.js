@@ -5,6 +5,7 @@ const { getMonthlyPrediction } = require('../services/monthly-prediction');
 const { getWealthAnalysis } = require('../services/wealth-analysis');
 const { computeMonth } = require('../services/mind-energy');
 const { resolveTimezoneOrRespond } = require('./_helpers');
+const { isValidDate, isValidMonth } = require('../services/dates');
 
 /**
  * POST /api/essence-cycle
@@ -29,8 +30,8 @@ router.post('/essence-cycle', (req, res) => {
         error: 'Missing required fields: full_name, dob, start_year',
       });
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dob))) {
-      return res.status(400).json({ error: 'dob must be in YYYY-MM-DD format' });
+    if (!isValidDate(dob)) {
+      return res.status(400).json({ error: 'dob must be a valid date in YYYY-MM-DD format' });
     }
     const startYearNum = Number(start_year);
     if (!Number.isInteger(startYearNum) || startYearNum < 1 || startYearNum > 9999) {
@@ -67,6 +68,9 @@ router.post('/monthly-prediction', async (req, res) => {
       return res.status(400).json({
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
+    }
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
     }
     const yr = Number(year);
     if (!Number.isInteger(yr) || yr < 1900 || yr > 2200) {
@@ -116,6 +120,9 @@ router.post('/wealth-analysis', async (req, res) => {
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
     }
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+    }
     const tz = resolveTimezoneOrRespond(timezone, res);
     if (!tz.ok) return;
 
@@ -160,8 +167,11 @@ router.post('/mind-energy-monthly', async (req, res) => {
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
     }
-    if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) {
-      return res.status(400).json({ error: 'month must be in YYYY-MM format' });
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+    }
+    if (!isValidMonth(month)) {
+      return res.status(400).json({ error: 'month must be a valid month in YYYY-MM format' });
     }
     const tz = resolveTimezoneOrRespond(timezone, res);
     if (!tz.ok) return;

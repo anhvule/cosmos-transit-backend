@@ -5,6 +5,7 @@ const { annotatePeriods, annotatePeriod, planetMap } = require('../services/inve
 const { getYearlySummary } = require('../services/varshaphal');
 const dashaDescriptions = require('../db/dasha-descriptions.json');
 const { astrologyService, resolveTimezoneOrRespond } = require('./_helpers');
+const { isValidDate, toDateString } = require('../services/dates');
 
 /**
  * Merge a formatted dasha period (planet/start/end/description) with its
@@ -82,6 +83,15 @@ router.post('/dasha', async (req, res) => {
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
     }
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+    }
+    const dateStr = transitDate
+      ? toDateString(transitDate)
+      : new Date().toISOString().substring(0, 10);
+    if (!dateStr) {
+      return res.status(400).json({ error: 'transitDate must be a valid date in YYYY-MM-DD format' });
+    }
     const tz = resolveTimezoneOrRespond(timezone, res);
     if (!tz.ok) return;
 
@@ -89,9 +99,6 @@ router.post('/dasha', async (req, res) => {
     // unhelpful on AMZN/SPX backtests (~40% accuracy, no better than
     // baseline) so we no longer pass transitDate or compute transits
     // here. The natal-only dasha is what the docs actually validate.
-    const dateStr = transitDate
-      ? new Date(transitDate).toISOString().substring(0, 10)
-      : new Date().toISOString().substring(0, 10);
     const { natalPlanets } = await astrologyService.getNatalTransits(
       { birthDate, birthTime, latitude, longitude, timezone: tz.timezone },
       null,
@@ -247,12 +254,14 @@ router.post('/dasha-range', async (req, res) => {
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
     }
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
+    }
     if (!fromDate || !toDate) {
       return res.status(400).json({ error: 'fromDate and toDate are required (YYYY-MM-DD)' });
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromDate)) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(String(toDate))) {
-      return res.status(400).json({ error: 'fromDate and toDate must be YYYY-MM-DD' });
+    if (!isValidDate(fromDate) || !isValidDate(toDate)) {
+      return res.status(400).json({ error: 'fromDate and toDate must be valid dates in YYYY-MM-DD format' });
     }
     const tz = resolveTimezoneOrRespond(timezone, res);
     if (!tz.ok) return;
@@ -496,6 +505,9 @@ router.post('/yearly-summary', async (req, res) => {
       return res.status(400).json({
         error: 'Missing required fields: name, birthDate, birthTime, latitude, longitude',
       });
+    }
+    if (!isValidDate(birthDate)) {
+      return res.status(400).json({ error: 'birthDate must be a valid date in YYYY-MM-DD format' });
     }
     const yr = Number(year);
     if (!Number.isInteger(yr) || yr < 1900 || yr > 2200) {
