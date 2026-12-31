@@ -8,9 +8,9 @@ const { isValidDate, toDateString } = require('../services/dates');
  * Predict the speculative-market posture (favourable / cautious / normal) for
  * a single transit date by running the SuddenGainSigns and SuddenLossesSigns
  * rule sets against three bundled famous-investor charts:
- *   - Stanley Druckenmiller (top-down macro · momentum)
- *   - Bill Ackman          (activist · concentrated equity)
- *   - George Soros         (reflexivity · contrarian macro)
+ *   - Warren Buffett    (value · long-horizon equity)
+ *   - Bill Ackman       (activist · concentrated equity)
+ *   - Michael Bloomberg (Salomon equity trader · Bloomberg LP founder)
  *
  * The verdict is the aggregation across the three charts — same premise as
  * /api/caution-dates, but applied per-date via the gain/loss rule sets rather

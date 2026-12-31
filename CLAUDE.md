@@ -29,8 +29,7 @@ Python side (kerykeion engine + varshaphal, under `.venv`):
 ```
 
 Required env vars (see `.env.example`): `ASTROLOGY_ENGINE=kerykeion` (the only
-supported engine — the legacy `api` path referenced in code comments has been
-removed), `PYTHON_BIN` (defaults to `python3`), `PORT`.
+supported engine), `PYTHON_BIN` (defaults to `python3`), `PORT`.
 
 ## Architecture
 
@@ -51,10 +50,8 @@ aspects, ruler/dispositor placements), each tagged with a `phase` qualifier
 ### The dedup/milestone layer (services/event-filter.js)
 
 Python emits an event on *every day* it's in orb; `services/event-filter.js`
-(`computeFilteredEvents`, plus the batch-mode equivalent in
-`astrology_kerykeion_bridge.js`'s `getMatchingDatesForMonth`) is the most
-subtle part of the codebase: slow planets (Jupiter/Saturn), lunar nodes
-(Rahu/Ketu), Moon aspects, and MC/ASC aspects each get different orb caps
+(`computeFilteredEvents`) is the most subtle part of the codebase: slow
+planets (Jupiter/Saturn), lunar nodes (Rahu/Ketu), Moon aspects, and MC/ASC aspects each get different orb caps
 and "local minimum vs. last-day-in-window" rules, tuned empirically against
 real planner report PDFs (see `tests/fixtures/plannerN.json` and
 `tests/verify_planner_career.test.js`). Don't simplify these orb caps
@@ -69,9 +66,12 @@ are parsed at the boundary by `services/cosmos_event_parser.js`;
 `services/interpretations.js` walks ascendant fallback chains:
 `[ascendant, 'Aries', '*']` for lens routes (`/api/career`, etc.) and
 `[ascendant, '*']` for panda routes, with per-ascendant phase→window
-fallback inside each step. Legacy `*_events.db` files and seed JS remain on
-disk as reference but nothing at runtime reads them. Adding an ascendant =
-author `db/seeds/<ascendant>/<lens>.json` files and run `npm run seed`.
+fallback inside each step. The legacy files left in `db/` (listed at the end
+of `SEEDING_GUIDE.md`) hold text that never reached the seeds; nothing at
+runtime reads them. `db/duality_events.db` is not one of them:
+`services/essence-cycle.js` reads it, and `db/seed_duality.js` builds it from
+`db/duality-list.json`. Adding an ascendant = author
+`db/seeds/<ascendant>/<lens>.json` files and run `npm run seed`.
 
 Per-native description authoring for new charts still follows the chart
 computation sections of `SEEDING_GUIDE.md` (§1–2, §6).

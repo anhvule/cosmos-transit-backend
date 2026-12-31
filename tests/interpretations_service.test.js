@@ -1,4 +1,4 @@
-const { legacyLensLookup, pandaLookup } = require('../services/interpretations');
+const { lensLookup, pandaLookup } = require('../services/interpretations');
 const Database = require('better-sqlite3');
 const path = require('path');
 
@@ -11,17 +11,17 @@ function pickRow(where) {
 }
 
 describe('services/interpretations', () => {
-  test('legacy lens lookup returns ascendant-specific text for a seeded ascendant', () => {
+  test('lens lookup returns ascendant-specific text for a seeded ascendant', () => {
     // Any Capricorn career aspect row seeded from the legacy DB.
     const row = pickRow(
       "ascendant = 'Capricorn' AND lens = 'career' AND kind = 'aspect' AND description != ''",
     );
     expect(row).toBeDefined();
-    const lookup = legacyLensLookup('career');
+    const lookup = lensLookup('career');
     expect(lookup(row.display_name, 'Capricorn')).toBe(row.description);
   });
 
-  test('legacy lens lookup falls back to the generic set for an unseeded ascendant when Aries has no row', () => {
+  test('lens lookup falls back to the generic set for an unseeded ascendant when Aries has no row', () => {
     // A transit_house key: generic set covers all of them; pick one with no
     // Gemini and no Aries row.
     const row = db.prepare(`
@@ -36,7 +36,7 @@ describe('services/interpretations', () => {
       LIMIT 1
     `).get();
     if (!row) return; // every key covered by Aries — fallback order proven in unit tests
-    const lookup = legacyLensLookup('career');
+    const lookup = lensLookup('career');
     expect(lookup(row.display_name, 'Gemini')).toBe(row.description);
   });
 
@@ -55,7 +55,7 @@ describe('services/interpretations', () => {
   });
 
   test('unparseable names return empty string', () => {
-    expect(legacyLensLookup('career')('gibberish event', 'Aries')).toBe('');
+    expect(lensLookup('career')('gibberish event', 'Aries')).toBe('');
     expect(pandaLookup('career')('gibberish event', 'Aries')).toBe('');
   });
 });

@@ -225,7 +225,7 @@ def get_natal_transits(birth_data, transit_date=None):
 
     Returns:
         (sidereal_natal_list, tropical_natal_list, tropical_transit_list)
-        Each is a list of dicts matching the astrology.js planet format.
+        Each is a list of planet dicts.
     """
     # Parse birth data
     bd = birth_data['birthDate'].split('-')
