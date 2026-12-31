@@ -61,7 +61,7 @@ npm run test:planner        # e2e verification against real "Galactic Planner" P
 
 ## Seeding per-native descriptions
 
-To fill in the legacy per-ascendant description tables (career, relationship,
+To write per-ascendant descriptions (career, relationship,
 investment, advice, food, gain, loss) for a new native, follow
 [`SEEDING_GUIDE.md`](SEEDING_GUIDE.md).
 

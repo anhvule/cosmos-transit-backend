@@ -1,5 +1,5 @@
 const { parseEventName } = require('../services/cosmos_event_parser');
-const { generateEventNames, ASCENDANTS } = require('../db/seed_all_ascendants');
+const { generateEventNames, ASCENDANTS } = require('./helpers/event_names');
 
 function keyId(k) {
   return [

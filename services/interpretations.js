@@ -15,7 +15,7 @@ const { lookupInterpretation } = require('../db/cosmos');
  * lookupEventWithFallback) → '*' generic set.
  * Returned function signature matches the old lookups: (description, ascendant) → string.
  */
-function legacyLensLookup(lens) {
+function lensLookup(lens) {
   return (description, ascendant) =>
     lookupInterpretation(lens, parseEventName(description), [ascendant, 'Aries', '*']);
 }
@@ -30,4 +30,4 @@ function pandaLookup(lens) {
     lookupInterpretation(lens, parseEventName(description), [ascendant, '*']);
 }
 
-module.exports = { legacyLensLookup, pandaLookup };
+module.exports = { lensLookup, pandaLookup };

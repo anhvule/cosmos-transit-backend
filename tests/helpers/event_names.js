@@ -1,29 +1,6 @@
-// Per-ascendant scaffolding seeder.
-//
-// The Python kerykeion engine emits sign-agnostic event names (e.g. "Moon
-// Transits the 8th House") whose interpretation depends on the native's
-// ascendant. The original seed files were authored for an Aries-ascendant
-// native; this script extends every events DB so each of the 12 ascendants
-// has a row for every possible event name, with an empty description ready
-// to be filled in.
-//
-// Idempotent: re-running inserts only the rows that don't already exist
-// (composite UNIQUE on (ascendant, name)). Existing populated rows are
-// never overwritten — only empty placeholders are added.
-//
-// Run with: npm run seed:all
-//
-// Event templates mirror the strings emitted in services/astrology_kerykeion.py.
-
-const path = require('path');
-
-const DBS = [
-  { label: 'advice',   module: './advice' },
-  { label: 'career',   module: './career' },
-  { label: 'investment', module: './investment' },
-  { label: 'relationship', module: './relationship' },
-  { label: 'food',     module: './food' },
-];
+// Every event name the kerykeion engine can emit for an ascendant, used to
+// check that services/cosmos_event_parser.js parses all of them.
+// Templates mirror the strings emitted in services/astrology_kerykeion.py.
 
 const PLANETS = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Rahu', 'Ketu'];
 const HOUSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -144,38 +121,4 @@ function generateEventNames(ascendant) {
   return names;
 }
 
-function seedDb(label, db) {
-  const insert = db.prepare(
-    'INSERT OR IGNORE INTO events (ascendant, name, description) VALUES (?, ?, ?)',
-  );
-  const tx = db.transaction(() => {
-    let inserted = 0;
-    for (const ascendant of ASCENDANTS) {
-      const names = generateEventNames(ascendant);
-      for (const name of names) {
-        const r = insert.run(ascendant, name, '');
-        if (r.changes > 0) inserted++;
-      }
-    }
-    return inserted;
-  });
-  const inserted = tx();
-  const total = db.prepare('SELECT COUNT(*) AS c FROM events').get().c;
-  console.log(
-    `[${label}] +${inserted} new rows  (table now ${total} rows across ${ASCENDANTS.length} ascendants)`,
-  );
-}
-
-function main() {
-  for (const { label, module } of DBS) {
-    const db = require(module);
-    seedDb(label, db);
-  }
-  console.log('Per-ascendant scaffolding complete.');
-}
-
-if (require.main === module) {
-  main();
-}
-
-module.exports = { generateEventNames, ASCENDANTS, PLANETS, HOUSES, PHASES, SIGN_RULERS };
+module.exports = { generateEventNames, ASCENDANTS };

@@ -1,5 +1,5 @@
 // Converts the kerykeion engine's event-name strings into the structured
-// key shape used by db/cosmos.db's event_templates table.
+// key shape used by db/cosmos.db's interpretations table.
 //
 // The engine emits names like:
 //   "Mars aspect Venus in 9th house"            (+ optional " : Starts/Exact/Ends")

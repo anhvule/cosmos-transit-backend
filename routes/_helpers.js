@@ -6,14 +6,10 @@ const { resolveTimezone, TimezoneError } = require('../services/timezone');
 const { computeFilteredEvents, ascendantFromResult } = require('../services/event-filter');
 const { isValidDate, isValidMonth, toDateString } = require('../services/dates');
 
-// ── Engine selection ────────────────────────────────────────────────────────
-// Set ASTROLOGY_ENGINE=kerykeion in .env to use local Swiss Ephemeris (Python).
-// Default: 'api' (external AstrologyAPI — original behavior).
-const useKerykeion = process.env.ASTROLOGY_ENGINE === 'kerykeion';
+const astrologyService = require('../services/astrology_kerykeion_bridge');
 
-let astrologyService;
-astrologyService = require('../services/astrology_kerykeion_bridge');
 console.log('Astrology engine: kerykeion (local Swiss Ephemeris)');
+
 /**
  * Resolve `req.body.timezone` to an IANA string for the downstream Python
  * engine, or send a 400 and return null on invalid input. Caller should
@@ -49,7 +45,7 @@ function shiftDate(dateStr, deltaDays) {
   return d.toISOString().substring(0, 10);
 }
 
-function makeDebugHandler(interpretationLookup) {
+function makeDayHandler(interpretationLookup) {
   return async (req, res) => {
     try {
       const { name, birthDate, birthTime, latitude, longitude, transitDate, timezone } = req.body;
@@ -249,7 +245,7 @@ module.exports = {
   fetchResultsForDates,
   shiftDate,
   dateRange,
-  makeDebugHandler,
+  makeDayHandler,
   aggregatePeriod,
   makePeriodHandler,
 };

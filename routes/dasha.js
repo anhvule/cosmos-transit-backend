@@ -380,8 +380,8 @@ const { INVESTOR_PROFILES: CELEBRITY_PROFILES } = require('../services/market-si
  *   "level": "pratyantardasha",
  *   "periods": [
  *     {
- *       "profile": "soros",
- *       "profileName": "Soros",
+ *       "profile": "buffett",
+ *       "profileName": "Warren Buffett",
  *       "planet": "Mars",
  *       "parent": "Saturn",
  *       "startDate": "2025-04-12T...",
