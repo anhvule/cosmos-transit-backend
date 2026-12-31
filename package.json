@@ -7,8 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "jest --verbose",
-    "test:planner": "jest --verbose --runTestsByPath tests/verify_planner_career.test.js --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/.claude/ --testPathIgnorePatterns=/.worktrees/",
-    "test:characterization": "jest --verbose --runTestsByPath tests/characterization.test.js --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/.claude/ --testPathIgnorePatterns=/.worktrees/",
+    "test:planner": "jest --verbose --runTestsByPath tests/verify_planner_career.test.js --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/.claude/",
+    "test:characterization": "jest --verbose --runTestsByPath tests/characterization.test.js --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/.claude/",
     "seed": "node scripts/seed.js",
     "seed:all": "node scripts/seed.js"
   },
@@ -30,7 +30,7 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/.claude/",
-      "/.worktrees/",
+      "<rootDir>/.worktrees/",
       "verify_planner_career\\.test\\.js$",
       "characterization\\.test\\.js$"
     ]

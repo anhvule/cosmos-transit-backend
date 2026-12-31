@@ -51,8 +51,8 @@ aspects, ruler/dispositor placements), each tagged with a `phase` qualifier
 
 Python emits an event on *every day* it's in orb; `services/event-filter.js`
 (`computeFilteredEvents`) is the most subtle part of the codebase: slow
-planets (Jupiter/Saturn), lunar nodes (Rahu/Ketu), Moon aspects, and MC/ASC aspects each get different orb caps
-and "local minimum vs. last-day-in-window" rules, tuned empirically against
+planets (Jupiter/Saturn), lunar nodes (Rahu/Ketu), Moon aspects, and MC/ASC
+aspects each get different orb caps and "local minimum vs. last-day-in-window" rules, tuned empirically against
 real planner report PDFs (see `tests/fixtures/plannerN.json` and
 `tests/verify_planner_career.test.js`). Don't simplify these orb caps
 without re-running `npm run test:planner`.
