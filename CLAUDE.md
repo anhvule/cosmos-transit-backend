@@ -99,6 +99,11 @@ Pythagorean numerology — the only endpoint with no kerykeion dependency), and
 identity is an opaque client-generated `userKey`, no auth) are each
 self-contained and map 1:1 to a route handler.
 
+`routes/personal.js` (the owner's journal, self-backtest and daily brief) is
+local-only: `server.js` mounts it only with `PERSONAL_ROUTES=1`, and never when
+`NODE_ENV=production` or `RENDER` is set. See `docs/personal-journal.md`. The
+self-backtest's pass rule was fixed before any data existed; don't tune it.
+
 `services/timezone.js` resolves `req.body.timezone`: the public API now
 takes a numeric UTC offset (e.g. `7`, `-5`); legacy IANA strings (e.g.
 `"Asia/Ho_Chi_Minh"`) still pass through. Invalid input throws

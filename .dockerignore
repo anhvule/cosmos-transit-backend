@@ -16,11 +16,8 @@ node_modules/
 !.env.example
 
 # The owner's private profile and journal (local only)
-db/owner-profile.json
-db/journal.db
-db/journal.db-journal
-db/journal.db-wal
-db/journal.db-shm
+db/owner-profile.json*
+db/journal.db*
 
 # Tests & fixtures (not needed at runtime)
 tests/

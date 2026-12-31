@@ -147,10 +147,22 @@ describe('POST /journal', () => {
   });
 
   test('two simultaneous entries for a date: one is saved, one is 409', async () => {
-    const { post, journal } = await setup();
-    const statuses = (await Promise.all([post(ENTRY), post(ENTRY)])).map(r => r.status);
+    // Hold the engine until both requests are in it, so both reach the insert.
+    let release;
+    const bothIn = new Promise(resolve => { release = resolve; });
+    const compute = fakeComputeMonth();
+    const computeMonth = jest.fn(async (...args) => {
+      if (computeMonth.mock.calls.length === 2) release();
+      await bothIn;
+      return compute(...args);
+    });
+    const { post, journal } = await setup({ computeMonth });
+    const first = await Promise.all([post(ENTRY), post({ ...ENTRY, hoursSlept: 3 })]);
+    const statuses = first.map(r => r.status);
+    expect(computeMonth).toHaveBeenCalledTimes(2); // both got past the early check
     expect(statuses.sort()).toEqual([201, 409]);
-    expect(journal.list()).toHaveLength(1);
+    const saved = first.find(r => r.status === 201).body;
+    expect(journal.list()).toEqual([saved]); // the later request replaced nothing
   });
 
   test.each([

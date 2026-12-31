@@ -35,7 +35,8 @@ than `localhost`, `127.0.0.1` or `[::1]`.
 
 Only the default locations are ignored by git and Docker. If you move the files,
 keep them outside the repository. `db/journal.db` is the only copy of your
-journal, so back it up.
+journal, so back it up. Copies in `db/` whose names start with `journal.db` are
+ignored too.
 
 ## Journal entry
 
@@ -70,6 +71,18 @@ passes if its Spearman correlation with your rating is at least 0.2 and beats at
 least 95% of 10,000 shuffles of the dates. All five scores are reported, along
 with two context cuts that do not affect the verdict: days with at least 6 hours
 of sleep, and days without a notable event.
+
+Read a pass with care. In simulations with ratings unrelated to the scores:
+
+- One score passes by luck about 4% of the time at 60 entries, and at least one
+  of the five about 23% of the time.
+- Luck passes more often if you keep rechecking as entries arrive (about 11% per
+  score from 60 to 180 entries), or if your mood carries over from day to day
+  (about 9% to 17% per score).
+
+Scores also change slowly: neighbouring days often have similar scores, and
+sometimes the same ones. If you have just seen another day's scores, a late entry
+is not really blind, even though it is accepted as blind. Enter the older day first.
 
 Changing `WEIGHTS` or `BASE` in `services/mind-energy.js` starts a new version
 and a new count. If you change the scoring logic instead, bump `SCORING_VERSION`

@@ -86,6 +86,12 @@ describe('verdict at 60 blind entries', () => {
     expect(focus.pass).toBe(false);
   });
 
+  test('a correlation just above 0.2 passes when it beats 95% of shuffles', () => {
+    const { focus } = only(selfBacktest(noiseWithCorrelation(150, 0.2, 0.205), V)).scores;
+    expect(focus.shareOfShufflesBeaten).toBeGreaterThanOrEqual(0.95);
+    expect(focus.pass).toBe(true);
+  });
+
   test('beating 95% of shuffles is not enough without a correlation of 0.2', () => {
     const { focus } = only(selfBacktest(noiseWithCorrelation(400, 0.12, 0.19), V)).scores;
     expect(focus.shareOfShufflesBeaten).toBeGreaterThanOrEqual(0.95);
