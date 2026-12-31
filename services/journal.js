@@ -1,7 +1,8 @@
 /**
  * Journal service: the owner's daily entries and the scores predicted for the
  * same days. One entry per date and no edits, because a day's scores become
- * visible as soon as its entry is saved.
+ * visible as soon as its entry is saved. Entries go in date order, because
+ * neighbouring days score alike: a later day's scores would spoil an earlier one.
  *
  * Built around a `better-sqlite3` handle so tests can inject an in-memory DB.
  */
@@ -36,6 +37,9 @@ function journalError(code, message) {
 }
 const invalid = message => journalError('INVALID_INPUT', message);
 const duplicate = () => journalError('DUPLICATE_ENTRY', 'An entry for this date already exists and cannot be changed');
+
+const laterEntryExists = () => journalError('LATER_ENTRY',
+  'A later day already has an entry, so its scores have been shown and this date can no longer be entered');
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const dayNumber = date => Date.parse(`${date}T00:00:00Z`) / 86400000;
@@ -107,6 +111,15 @@ function createJournalService(db) {
   const getStmt = db.prepare('SELECT * FROM journal_entries WHERE date = ?');
   const listStmt = db.prepare('SELECT * FROM journal_entries ORDER BY date');
 
+  const latestStmt = db.prepare('SELECT MAX(date) AS date FROM journal_entries');
+
+  /** Throws DUPLICATE_ENTRY or LATER_ENTRY if `date` can no longer be entered. */
+  function assertOpen(date) {
+    if (getStmt.get(date)) throw duplicate();
+    const latest = latestStmt.get().date;
+    if (latest !== null && latest > date) throw laterEntryExists();
+  }
+
   function get(date) {
     const row = getStmt.get(date);
     return row ? fromRow(row) : null;
@@ -117,8 +130,13 @@ function createJournalService(db) {
     return listStmt.all().map(fromRow);
   }
 
-  /** Save a parsed entry with that day's predicted scores. Throws DUPLICATE_ENTRY. */
+  /**
+   * Save a parsed entry with that day's predicted scores. Checks assertOpen
+   * again, because another entry may have been saved while the scores were
+   * being computed. Synchronous, so nothing in this process can come between.
+   */
   function save(entry, scores, weightsVersion) {
+    assertOpen(entry.date);
     try {
       insertStmt.run(
         entry.date,
@@ -136,7 +154,7 @@ function createJournalService(db) {
     return get(entry.date);
   }
 
-  return { get, list, save };
+  return { get, list, save, assertOpen };
 }
 
-module.exports = { createJournalService, parseEntry, duplicate, SCORE_KEYS };
+module.exports = { createJournalService, parseEntry, SCORE_KEYS };

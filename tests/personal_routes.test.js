@@ -165,6 +165,58 @@ describe('POST /journal', () => {
     expect(journal.list()).toEqual([saved]); // the later request replaced nothing
   });
 
+  test('a late entry is refused once a later day has an entry, without showing scores', async () => {
+    const computeMonth = fakeComputeMonth();
+    const { post, get, journal } = await setup({ computeMonth });
+    expect((await post({ ...ENTRY, date: '2026-12-30' })).status).toBe(201);
+    const refused = await post({ ...ENTRY, date: '2026-12-29' });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ error: expect.stringMatching(/later day/) });
+    expect(computeMonth).toHaveBeenCalledTimes(1); // refused before the engine ran
+    expect((await get('/daily-brief?date=2026-12-29')).body).toMatchObject({ scores: null, scoresHidden: true });
+    expect((await post(ENTRY)).status).toBe(201); // the next day is still open
+    expect(journal.list().map(e => e.date)).toEqual(['2026-12-30', TODAY]);
+  });
+
+  test('a not-blind later entry also closes earlier days', async () => {
+    const { post } = await setup();
+    expect((await post({ ...ENTRY, notBlind: true })).status).toBe(201);
+    expect((await post({ ...ENTRY, date: '2026-12-30' })).status).toBe(409);
+  });
+
+  test('repeating an older date says it exists, not that it is closed', async () => {
+    const { post } = await setup();
+    await post({ ...ENTRY, date: '2026-12-30' });
+    await post(ENTRY);
+    const again = await post({ ...ENTRY, date: '2026-12-30' });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatch(/already exists/);
+  });
+
+  test('catching up oldest first works', async () => {
+    const { post } = await setup();
+    for (const date of ['2026-12-29', '2026-12-30', TODAY]) {
+      expect((await post({ ...ENTRY, date })).status).toBe(201);
+    }
+  });
+
+  test('a later entry saved while a late one is being scored still closes it', async () => {
+    let release;
+    const todaySaved = new Promise(resolve => { release = resolve; });
+    const compute = fakeComputeMonth();
+    const computeMonth = jest.fn(async (...args) => {
+      if (computeMonth.mock.calls.length === 1) await todaySaved;
+      return compute(...args);
+    });
+    const { post, journal } = await setup({ computeMonth });
+    const late = post({ ...ENTRY, date: '2026-12-30' });
+    while (computeMonth.mock.calls.length === 0) await new Promise(r => setTimeout(r, 5));
+    expect((await post(ENTRY)).status).toBe(201);
+    release();
+    expect((await late).status).toBe(409);
+    expect(journal.list().map(e => e.date)).toEqual([TODAY]);
+  });
+
   test.each([
     ['1 day late, blind', { date: '2026-12-30' }, 201],
     ['2 days late, blind', { date: '2026-12-29' }, 201],
@@ -228,16 +280,16 @@ describe('POST /journal', () => {
 
 test('GET /journal lists entries oldest first', async () => {
   const { post, get } = await setup();
-  await post(ENTRY);
   await post({ ...ENTRY, date: '2026-12-29' });
+  await post(ENTRY);
   expect((await get('/journal')).body.map(e => e.date)).toEqual(['2026-12-29', TODAY]);
 });
 
 describe('GET /self-backtest', () => {
   test('counts blind entries only and shows no correlations while collecting', async () => {
     const { post, get } = await setup();
-    await post({ ...ENTRY, notBlind: true });
     await post({ ...ENTRY, date: '2026-12-30' });
+    await post({ ...ENTRY, notBlind: true });
     const { status, body } = await get('/self-backtest');
     expect(status).toBe(200);
     expect(body.versions).toEqual([

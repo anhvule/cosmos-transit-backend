@@ -36,9 +36,9 @@ Requires an environment where `npm run test:planner` runs (the WSL setup with `.
 
 **Blind rule.** The daily brief shows a day's scores only after that day's entry is saved; before that it shows active dasha, milestone events and market signal. The owner declares when an entry is not blind; such entries are saved but excluded from the self-backtest.
 
-**Late entries.** Allowed up to 2 days late if still blind. Older ones are refused.
+**Late entries.** Allowed up to 2 days late if still blind. Older ones are refused. Also refused once a later day has an entry, because neighbouring days score alike (added 2026-12-31, before any entry existed).
 
-**Pass rule, fixed before any data exists.** After at least 60 blind entries, a score passes if its rank correlation with the owner's rating is at least 0.2 and beats shuffled-date baselines 95% of the time. All five scores are reported, including failures.
+**Pass rule, fixed before any data exists.** On the first 60 blind entries of a weights version, a score passes if its rank correlation with the owner's rating is at least 0.2 and beats shuffled-date baselines 95% of the time. All five scores are reported, including failures. Later entries never change the verdict (changed from "at least 60" on 2026-12-31, before any entry existed).
 
 **Context cuts.** Each score is also reported over days with at least 6 hours' sleep, and over days without a notable event. These do not affect the verdict.
 

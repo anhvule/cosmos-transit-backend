@@ -13,7 +13,7 @@
  */
 const express = require('express');
 const { isValidDate } = require('../services/dates');
-const { createJournalService, parseEntry, duplicate, SCORE_KEYS } = require('../services/journal');
+const { createJournalService, parseEntry, SCORE_KEYS } = require('../services/journal');
 const { loadOwnerProfile, dateInTimezone } = require('../services/owner-profile');
 const { buildBrief } = require('../services/daily-brief');
 const { selfBacktest } = require('../services/self-backtest');
@@ -29,7 +29,7 @@ function requireLocalHost(req, res, next) {
   res.status(403).json({ error: 'Personal routes only answer to localhost' });
 }
 
-const STATUS_BY_CODE = { INVALID_INPUT: 400, DUPLICATE_ENTRY: 409, OWNER_PROFILE: 503 };
+const STATUS_BY_CODE = { INVALID_INPUT: 400, DUPLICATE_ENTRY: 409, LATER_ENTRY: 409, OWNER_PROFILE: 503 };
 
 // Express recognises an error handler by its four parameters.
 function handleError(err, req, res, next) {
@@ -78,7 +78,7 @@ function createPersonalRouter(deps = {}) {
   router.post('/journal', async (req, res) => {
     const profile = loadProfile();
     const entry = parseEntry(req.body, today(profile));
-    if (journal.get(entry.date)) throw duplicate();
+    journal.assertOpen(entry.date);
     const scores = await predictScores(computeMonth, profile, entry.date);
     res.status(201).json(journal.save(entry, scores, weightsVersion()));
   });
