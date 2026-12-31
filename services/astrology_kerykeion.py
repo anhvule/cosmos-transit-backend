@@ -1880,6 +1880,42 @@ def _run_json_bridge():
         sys.exit(1)
 
 
+def _run_json_days():
+    """
+    Like _run_json_bridge, for several dates in one process. Starting Python costs
+    far more than computing a date. Any failing date fails the whole call.
+
+    Expected stdin JSON: as _run_json_bridge, with "transitDates": ["2026-05-01", ...]
+
+    Output JSON:
+    {
+      "natalPlanets": [...],
+      "natalPlanetsTropical": [...],
+      "days": { "2026-05-01": { "transitPlanets": [...], "transitEvents": [...] }, ... }
+    }
+    """
+    import sys
+    import json
+
+    try:
+        input_data = json.loads(sys.stdin.read())
+        days = {}
+        for date in input_data['transitDates']:
+            sidereal, tropical, transit = get_natal_transits(input_data, date)
+            days[date] = {
+                'transitPlanets': transit,
+                'transitEvents': calculate_transit_report(sidereal, tropical, transit),
+            }
+        print(json.dumps({
+            'natalPlanets': sidereal,
+            'natalPlanetsTropical': tropical,
+            'days': days,
+        }))
+    except Exception as e:
+        print(json.dumps({'error': str(e)}), file=sys.stderr)
+        sys.exit(1)
+
+
 def _run_json_batch():
     """
     Batch mode: compute transit events for multiple dates in a single Python process.
@@ -2012,6 +2048,8 @@ if __name__ == '__main__':
     import sys
     if '--json-batch' in sys.argv:
         _run_json_batch()
+    elif '--json-days' in sys.argv:
+        _run_json_days()
     elif '--json' in sys.argv:
         _run_json_bridge()
     else:

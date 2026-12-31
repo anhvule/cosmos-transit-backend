@@ -7,7 +7,7 @@ const rateLimit = require('express-rate-limit');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Number of reverse-proxy hops in front of the app (Render: 1). req.ip, and so
+// Number of reverse-proxy hops in front of the app (set in render.yaml). req.ip, and so
 // the per-IP rate limit, comes from X-Forwarded-For only for that many hops.
 // Unset or invalid = 0 = trust no proxy, so a direct client cannot spoof its IP.
 function trustProxyHops(raw) {
@@ -31,6 +31,9 @@ if (personalRoutes) {
 
 app.use(cors());
 app.use(express.json());
+
+// Before the rate limiter, so being turned away does not use up the daily budget.
+app.use('/api/', require('./services/engine-queue').guardEngine);
 
 // Rate limiting: 100 requests per user per day
 const limiter = rateLimit({

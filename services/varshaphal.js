@@ -9,6 +9,7 @@
 const { execFile } = require('child_process');
 const path = require('path');
 const { failureReason } = require('./astrology_kerykeion_bridge');
+const { runEngine } = require('./engine-queue');
 
 const PYTHON_SCRIPT = path.join(__dirname, 'varshaphal.py');
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
@@ -196,7 +197,7 @@ function combinedEffect(varshaphalRaw) {
  * stdout JSON.
  */
 function callPython(mode, payload) {
-  return new Promise((resolve, reject) => {
+  return runEngine(() => new Promise((resolve, reject) => {
     const child = execFile(
       PYTHON_BIN,
       [PYTHON_SCRIPT, mode],
@@ -215,9 +216,12 @@ function callPython(mode, payload) {
         }
       },
     );
+    // Python can exit before reading its input; without a listener that error
+    // would crash the server. The callback above reports the failure.
+    child.stdin.on('error', () => {});
     child.stdin.write(JSON.stringify(payload));
     child.stdin.end();
-  });
+  }));
 }
 
 async function getYearlySummary(birthData, year) {

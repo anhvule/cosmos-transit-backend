@@ -28,14 +28,19 @@ const BAD_MONTHS = [
   ['number', 202605],
 ];
 
-// Fake engine: answers every execFile call with `payload` and records the
-// JSON written to the child's stdin.
+// Fake engine: answers every execFile call with `payload` (for every date, when
+// asked for several) and records the JSON written to the child's stdin.
 function fakeEngine(payload) {
   const inputs = [];
   execFile.mockImplementation((bin, args, opts, cb) => ({
     stdin: {
+      on: () => {},
       write: d => inputs.push(JSON.parse(d)),
-      end: () => setImmediate(() => cb(null, JSON.stringify(payload), '')),
+      end: () => {
+        const dates = args.includes('--json-days') ? inputs[inputs.length - 1].transitDates : [];
+        const days = Object.fromEntries(dates.map(d => [d, payload]));
+        setImmediate(() => cb(null, JSON.stringify({ ...payload, days }), ''));
+      },
     },
   }));
   return inputs;
@@ -86,7 +91,7 @@ describe('transitDate', () => {
     const res = await server.post('/api/career', { ...BIRTH, transitDate: '2026-05-17T10:00:00Z' });
     expect(res.status).toBe(200);
     expect(res.body.date).toBe('2026-05-17');
-    expect(inputs.map(i => i.transitDate).sort()).toEqual(['2026-05-16', '2026-05-17', '2026-05-18']);
+    expect(inputs.map(i => i.transitDates)).toEqual([['2026-05-16', '2026-05-17', '2026-05-18']]);
   });
 
   test('/api/dasha still accepts an ISO timestamp, resolved to its UTC date', async () => {

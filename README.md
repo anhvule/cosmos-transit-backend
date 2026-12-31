@@ -51,6 +51,9 @@ for full request/response shapes (documented inline above each handler).
 
 Rate limit: 100 requests per IP per day on all `/api/*` routes.
 
+When too many readings are already waiting, a reading returns 503 with
+`Retry-After: 60`. That does not count towards the daily limit.
+
 ## Testing
 
 ```bash
@@ -82,7 +85,8 @@ curl -s localhost:3000/health
 To deploy: push the branch and create a **Blueprint** in Render pointing at this
 repo — it reads [`render.yaml`](render.yaml) (Docker runtime, `plan: free`,
 health check at `/health`). No secret env vars are required; the app reads only
-`PORT` (injected by Render), `ASTROLOGY_ENGINE`, and `PYTHON_BIN`, all set by the
+`PORT` (injected by Render), `ASTROLOGY_ENGINE`, `PYTHON_BIN`,
+`TRUST_PROXY_HOPS` and `ENGINE_CONCURRENCY`, all set by the
 Dockerfile/blueprint.
 
 Caveats on the free tier: the instance sleeps after inactivity (first request may

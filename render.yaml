@@ -3,7 +3,8 @@
 # Python subprocess engine and better-sqlite3 work unchanged.
 #
 # No secrets are required: a runtime grep of process.env shows the app only reads
-# PORT (injected by Render), ASTROLOGY_ENGINE, PYTHON_BIN, and TRUST_PROXY_HOPS.
+# PORT (injected by Render), ASTROLOGY_ENGINE, PYTHON_BIN,
+# TRUST_PROXY_HOPS and ENGINE_CONCURRENCY.
 # (The owner's local-only routes read more, but are never mounted when RENDER is
 # set; see docs/personal-journal.md.)
 services:
@@ -22,3 +23,8 @@ services:
       # request sent without X-Forwarded-For. If that number changes, change this.
       - key: TRUST_PROXY_HOPS
         value: "3"
+      # Python engine processes allowed at once; other readings wait their turn.
+      # The free plan has a fraction of one CPU, so running several together only
+      # pushes them all past their timeout.
+      - key: ENGINE_CONCURRENCY
+        value: "1"

@@ -30,7 +30,7 @@ const RESULT = {
 // execFile fake: replies with (error, stdout, stderr) once stdin is closed.
 function engineReplies(error, stdout, stderr) {
   execFile.mockImplementation((bin, args, opts, cb) => ({
-    stdin: { write: () => {}, end: () => setImmediate(() => cb(error, stdout, stderr)) },
+    stdin: { on: () => {}, write: () => {}, end: () => setImmediate(() => cb(error, stdout, stderr)) },
   }));
 }
 
@@ -135,4 +135,20 @@ describe('varshaphal engine errors', () => {
     expectNoSecrets(err.message);
     expectNoSecrets(logged.join('\n'));
   });
+});
+
+test.each([
+  ['kerykeion', () => bridge.getNatalTransits(BIRTH, null)],
+  ['varshaphal', () => require('../services/varshaphal').getYearlySummary(BIRTH, 2026)],
+])('%s: Python closing its input early is a failed reading, not a crash', async (_label, call) => {
+  execFile.mockImplementation((bin, args, opts, cb) => {
+    const stdin = new (require('events').EventEmitter)();
+    stdin.write = () => {};
+    stdin.end = () => {
+      stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })); // throws if unheard
+      setImmediate(() => cb(execError(''), '', ''));
+    };
+    return { stdin };
+  });
+  await expect(call()).rejects.toThrow(/exit 1/);
 });

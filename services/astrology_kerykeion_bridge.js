@@ -7,6 +7,7 @@
 
 const { execFile } = require('child_process');
 const path = require('path');
+const { runEngine } = require('./engine-queue');
 
 const PYTHON_SCRIPT = path.join(__dirname, 'astrology_kerykeion.py');
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
@@ -19,42 +20,46 @@ function failureReason(error) {
 }
 
 /**
- * Call the Python kerykeion script with JSON input/output.
- *
- * @param {Object} input - JSON payload to send to Python stdin
- * @returns {Promise<Object>} Parsed JSON response from Python stdout
+ * Run the Python script in one mode: JSON on stdin, JSON on stdout. Waits for a
+ * free engine slot first.
  */
-function callPython(input) {
-  return new Promise((resolve, reject) => {
+function runScript(flag, input, { label, timeout, maxBuffer }) {
+  return runEngine(() => new Promise((resolve, reject) => {
     const child = execFile(
       PYTHON_BIN,
-      [PYTHON_SCRIPT, '--json'],
-      { timeout: 30000, maxBuffer: 1024 * 1024 },
-      (error, stdout, stderr) => {
+      [PYTHON_SCRIPT, flag],
+      { timeout, maxBuffer },
+      (error, stdout) => {
         if (error) {
           // stderr and error.message can echo the request (birth data): keep them out.
-          const msg = `Kerykeion calculation failed (${failureReason(error)})`;
+          const msg = `Kerykeion ${label} failed (${failureReason(error)})`;
           console.error(msg);
           return reject(new Error(msg));
         }
         try {
           const result = JSON.parse(stdout.trim());
-          if (result.error) {
-            return reject(new Error('Kerykeion reported an error'));
-          }
+          if (result.error) return reject(new Error('Kerykeion reported an error'));
           resolve(result);
         } catch (parseErr) {
-          console.error('Failed to parse kerykeion response');
-          reject(new Error('Failed to parse kerykeion response'));
+          const msg = `Failed to parse kerykeion ${label} response`;
+          console.error(msg);
+          reject(new Error(msg));
         }
       },
     );
-
-    // Send JSON input to Python's stdin
+    // Python can exit before reading its input; without a listener that error
+    // would crash the server. The callback above reports the failure.
+    child.stdin.on('error', () => {});
     child.stdin.write(JSON.stringify(input));
     child.stdin.end();
-  });
+  }));
 }
+
+const MB = 1024 * 1024;
+
+/** One date. @returns {Promise<Object>} Parsed JSON response */
+const callPython = input =>
+  runScript('--json', input, { label: 'calculation', timeout: 30000, maxBuffer: MB });
 
 /**
  * Fetch natal (sidereal + tropical) and transit (tropical) planet data.
@@ -67,14 +72,7 @@ function callPython(input) {
  * @returns {Promise<{natalPlanets, natalPlanetsTropical, transitPlanets}>}
  */
 async function getNatalTransits(birthData, transitDate) {
-  const input = {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    latitude: birthData.latitude,
-    longitude: birthData.longitude,
-    timezone: birthData.timezone || 'Asia/Ho_Chi_Minh',
-    transitDate: transitDate || null,
-  };
+  const input = engineInput(birthData, { transitDate: transitDate || null });
 
   const result = await callPython(input);
 
@@ -85,28 +83,46 @@ async function getNatalTransits(birthData, transitDate) {
   };
 }
 
+const engineInput = (birthData, dates) => ({
+  birthDate: birthData.birthDate,
+  birthTime: birthData.birthTime,
+  latitude: birthData.latitude,
+  longitude: birthData.longitude,
+  timezone: birthData.timezone || 'Asia/Ho_Chi_Minh',
+  ...dates,
+});
+
 /**
- * Combined fetch + calculate in a single Python call (more efficient).
- *
- * This is the recommended method — it does everything in one Python process
- * invocation instead of two.
+ * Combined fetch + calculate for one date in a single Python call.
+ * For several dates use getReportsForDates, which costs about the same as one.
  *
  * @param {Object} birthData - { birthDate, birthTime, latitude, longitude, timezone }
  * @param {string} [transitDate] - "YYYY-MM-DD" or null for today
  * @returns {Promise<{natalPlanets, natalPlanetsTropical, transitPlanets, transitEvents}>}
  */
 async function getNatalTransitsAndReport(birthData, transitDate) {
-  const input = {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    latitude: birthData.latitude,
-    longitude: birthData.longitude,
-    timezone: birthData.timezone || 'Asia/Ho_Chi_Minh',
-    transitDate: transitDate || null,
-  };
+  return nestRulers(await callPython(engineInput(birthData, { transitDate: transitDate || null })));
+}
 
-  const result = await callPython(input);
+/**
+ * getNatalTransitsAndReport for each of `dates`, in one Python process.
+ * Fails as a whole if any date fails.
+ *
+ * @param {Object} birthData
+ * @param {string[]} dates - "YYYY-MM-DD"
+ * @returns {Promise<Map<string, Object>>} date -> same shape as getNatalTransitsAndReport
+ */
+async function getReportsForDates(birthData, dates) {
+  const { days, ...natal } = await runScript(
+    '--json-days',
+    engineInput(birthData, { transitDates: dates }),
+    { label: 'calculation', timeout: 120000, maxBuffer: 16 * MB },
+  );
+  return new Map(dates.map(date => [date, nestRulers({ ...natal, ...days[date] })]));
+}
 
+/** Nest ruler events under their primary event and keep only real house ingresses. */
+function nestRulers(result) {
   // ── Group events: each primary event absorbs trailing ruler/dispositor events
   // ── Then filter transit_house groups by ingress, and nest rulers on each event
   const RULER_TYPES = new Set(['ruler', 'dispositor']);
@@ -153,33 +169,8 @@ async function getNatalTransitsAndReport(birthData, transitDate) {
  * @param {Object} input - JSON payload including transitDates array
  * @returns {Promise<Object>} { results: { "YYYY-MM-DD": [...events] } }
  */
-function callPythonBatch(input) {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      PYTHON_BIN,
-      [PYTHON_SCRIPT, '--json-batch'],
-      { timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout, stderr) => {
-        if (error) {
-          // stderr and error.message can echo the request (birth data): keep them out.
-          const msg = `Kerykeion batch failed (${failureReason(error)})`;
-          console.error(msg);
-          return reject(new Error(msg));
-        }
-        try {
-          const result = JSON.parse(stdout.trim());
-          if (result.error) return reject(new Error('Kerykeion reported an error'));
-          resolve(result);
-        } catch (parseErr) {
-          console.error('Failed to parse kerykeion batch response');
-          reject(new Error('Failed to parse kerykeion batch response'));
-        }
-      },
-    );
-    child.stdin.write(JSON.stringify(input));
-    child.stdin.end();
-  });
-}
+const callPythonBatch = input =>
+  runScript('--json-batch', input, { label: 'batch', timeout: 120000, maxBuffer: 4 * MB });
 
 /**
  * Evaluate the shared gain-vs-loss rule sets for an arbitrary date list.
@@ -205,14 +196,7 @@ async function getInvestmentSignsForDates(birthData, dates) {
   if (!Array.isArray(dates) || dates.length === 0) return [];
   const uniqueDates = Array.from(new Set(dates)).sort();
 
-  const input = {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    latitude: birthData.latitude,
-    longitude: birthData.longitude,
-    timezone: birthData.timezone || 'Asia/Ho_Chi_Minh',
-    transitDates: uniqueDates,
-  };
+  const input = engineInput(birthData, { transitDates: uniqueDates });
   const { results, planetHouses } = await callPythonBatch(input);
 
   return uniqueDates.map(date => {
@@ -246,6 +230,7 @@ async function getInvestmentSignsForDates(birthData, dates) {
 module.exports = {
   getNatalTransits,
   getNatalTransitsAndReport,
+  getReportsForDates,
   getInvestmentSignsForDates,
   callPythonBatch,
   failureReason,
