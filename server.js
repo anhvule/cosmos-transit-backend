@@ -47,6 +47,15 @@ app.get('/privacy', (req, res) => {
 // Routes
 app.use('/api', require('./routes/index'));
 
+// Malformed bodies end up here. The parser's message quotes the request, which
+// can hold birth data, so log only the error type.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || 500;
+  console.error('Request error:', err.type || err.name, status);
+  res.status(status).json({ error: status < 500 ? 'Invalid request body' : 'Internal server error' });
+});
+
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`CosmicTransit API running on port ${PORT}`);
